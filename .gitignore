@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# Env / secrets
+.env
+.env.*
+!.env.example
+atlas-credentials.env
+*.env
+# Local uploads
+backend/storage/
+# Node
+node_modules/
+dist/
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Resume-parser evaluation data (regenerate with: uv run python -m eval.generator)
+backend/eval/dataset/
+backend/eval/real/
+
+# Speech evaluation audio (fetch with: uv run python -m eval.speech fetch; real recordings contain voices)
+backend/eval/speech_data/
+backend/eval/speech_real/

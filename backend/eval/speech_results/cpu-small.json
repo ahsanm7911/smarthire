@@ -1,0 +1,74 @@
+{
+  "engine": {
+    "provider": "whisper",
+    "loaded": true,
+    "device": "cpu",
+    "model": "small",
+    "compute_type": "int8",
+    "beam_size": 1
+  },
+  "machine": "haris-ThinkPad-T480 · x86_64",
+  "date": "2026-11-26",
+  "sets": {
+    "FLEURS · en": {
+      "clips": 50,
+      "wer": 0.0725,
+      "substitutions": 53,
+      "deletions": 10,
+      "insertions": 15,
+      "ref_words": 1076,
+      "median_seconds": 3.46,
+      "mean_rtf": 0.415,
+      "fillers": {
+        "in_reference": 1,
+        "detected": 2,
+        "recall": 1.0,
+        "precision": 0.5
+      },
+      "samples": [
+        {
+          "ref": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+          "hyp": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years."
+        },
+        {
+          "ref": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+          "hyp": "All nouns alongside the world say for you always begin with a capital letter, even in the middle of a sentence."
+        },
+        {
+          "ref": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendours recorded by Lord Byron.",
+          "hyp": "To the north, and within easy reach, is a romantic and fascinating town of Cintra, and which was made famous, to foreigners after a glowing account of its splendor is recorded by Lord Byron."
+        }
+      ]
+    },
+    "FLEURS · ur": {
+      "clips": 50,
+      "wer": 0.3806,
+      "substitutions": 414,
+      "deletions": 46,
+      "insertions": 58,
+      "ref_words": 1361,
+      "median_seconds": 4.86,
+      "mean_rtf": 0.561,
+      "fillers": {
+        "in_reference": 0,
+        "detected": 1,
+        "recall": null,
+        "precision": 0.0
+      },
+      "samples": [
+        {
+          "ref": "ان کے دور میں خفیف تلوُّث ایزا مسئلہ نہیں تھا جیسا کہ وہ آج ہے۔ ان کی سکونت ایسے شہروں یا حوزات میں ہے جہا ں تک بآسانی پہنچا جا سکتا ہے بہ نسبت ان مقامات کے جو ماڈرن زمانے میں تعمیر کئے گئے۔",
+          "hyp": "ان کے دور میں خفیب تلویس ایسا مسئلہ نہیں تھا جیسا کہ وہ آج ہے۔ ان کی سقونت ایسا شہروی اور حوزات میں ہے جہاں تک بہسانی پہنچا جا سکتا ہے، بنسپتین مقامات کے جو مادرن زمانے میں تعمیر کی گئے گئے۔"
+        },
+        {
+          "ref": "فلپائنی فوٹوگرافروں کے ساتھ چھےاغوا شدگان کو جلد رہا کر دیا گیا تھا، جِن میں بچّے اور بُوڑھے شامل تھے۔",
+          "hyp": "پینی فورٹو گرافروں کے ساتھ، چھے اگوہ شدگان کو جل رہا کر دیا گیا تھا۔ چھن میں بچوں اور بڑے شاہوں ملتے۔"
+        },
+        {
+          "ref": "اس کے لانبے جبڑوں میں 70 سے زیادہ استرے سے تیز دانت جڑے تھے اور اسی کے ساتھ اس کے منہ کے تالو میں دانتوں کی ایک مزید لڑی تھی۔ اس کے معنی یہ ہیں کہ اس کے راستہ میں آنے والی کوئی شے اس سے بھاگ نہیں سکتی۔",
+          "hyp": "اس کے لام بے جھبڑوں میں، ستر سے زادہ اثر سے تیستان چھوڑے تھے۔ اور اس کے ساتھ اس کے مو کے تالوے میں داتوں کی ایک مزید لڑی تھی۔ اس کے معایہ نے یہ ہے کہ اس کے راستے میں آنے والا کوئی شے اس سے بھاگ نہیں سکتی۔"
+        }
+      ]
+    }
+  }
+}
