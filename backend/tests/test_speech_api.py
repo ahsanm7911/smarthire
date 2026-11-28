@@ -204,7 +204,7 @@ async def test_health_reports_stt(client):
 
 async def test_speech_config(auth_client):
     body = (await auth_client.get("/api/v1/interviews/speech-config")).json()
-    assert body == {"enabled": True, "max_seconds": 180, "max_takes": 3, "max_mb": 10}
+    assert body == {"enabled": True, "max_seconds": 180, "max_takes": 3, "max_mb": 10, "tts": False}
     set_transcriber(None)
     assert (await auth_client.get("/api/v1/interviews/speech-config")).json()["enabled"] is False
 

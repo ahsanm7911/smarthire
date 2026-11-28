@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -69,6 +69,22 @@ class Settings(BaseSettings):
     max_audio_mb: int = 10
     max_takes_per_question: int = 3
     speech_rate_limit: str = "60/hour"
+
+    # Text-to-speech fallback (ElevenLabs) for languages the candidate's browser has no voice for (e.g. Urdu in
+    # Chrome). The browser voice is always tried first. "none" = off (tests). Off as well when the key/voice is unset.
+    tts_provider: Literal["elevenlabs", "none"] = "elevenlabs"
+    elevenlabs_api_key: SecretStr | None = None
+    elevenlabs_voice_id: str | None = Field(
+        default=None, validation_alias=AliasChoices("ELEVENLABS_VOICE_ID", "VOICE_ID")
+    )
+    # Built-in (premade) voice used when the chosen voice needs a paid plan (free plans get HTTP 402 for Voice
+    # Library voices). Default: "Daniel". Empty = no fallback.
+    elevenlabs_fallback_voice_id: str = "onwK4e9ZLuTAKqWW03F9"
+    # Urdu needs eleven_v4_turbo / eleven_v4 / eleven_v3 (not multilingual_v2 or flash_v2_5).
+    elevenlabs_model: str = "eleven_v4_turbo"
+    elevenlabs_base_url: str = "https://api.elevenlabs.io"
+    tts_timeout_s: float = 20.0
+    tts_rate_limit: str = "120/hour"
 
     @field_validator("local_storage_dir", mode="after")
     @classmethod

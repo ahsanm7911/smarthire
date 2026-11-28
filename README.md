@@ -109,7 +109,11 @@ npm run dev                 # http://localhost:5173 (proxies /api to :8000)
 ## Module 4: what's included
 - **The interviewer speaks**: each question is read aloud with the browser's Web Speech API (free, no server cost),
   with Replay and a Read-aloud on/off toggle. Urdu uses a browser Urdu voice when one exists (Microsoft Edge has
-  them; Chrome on Linux/Windows usually doesn't), otherwise questions are shown as text with a note
+  them; Chrome on Linux/Windows usually doesn't). Without a browser voice, the server voice (**ElevenLabs**,
+  `eleven_v4_turbo`, set `ELEVENLABS_API_KEY` + `ELEVENLABS_VOICE_ID`/`VOICE_ID`) reads the question instead; audio
+  is cached in storage (`tts/`) so replays cost no credits. With neither, questions are shown as text with a note.
+  Free ElevenLabs plans can only use the built-in (premade) voices over the API: if the chosen voice gets HTTP 402,
+  the server switches to `ELEVENLABS_FALLBACK_VOICE_ID` (premade "Daniel" by default) automatically
 - **The candidate speaks**: Speak / Type toggle (typing is always available). Recording shows a timer and a live
   microphone level, stops automatically at 3 minutes, and the candidate reviews and can correct the transcript
   before submitting. Up to 3 takes per question; only the submitted take's recording is kept
@@ -159,7 +163,9 @@ you said. Tests that load the real model: `RUN_WHISPER_TESTS=1 uv run pytest -k 
 ### API (`/api/v1`)
 | Method | Path | |
 |---|---|---|
-| GET | `/interviews/speech-config` | voice answers enabled? recording limits |
+| GET | `/interviews/speech-config` | voice answers enabled? recording limits; `tts`: server voice available? |
+| GET | `/interviews/{id}/questions/{idx}/tts` | a question read aloud by the server voice (`audio/mpeg`) |
+| GET | `/interviews/tts-sample?language=en\|ur` | greeting for the speaker check |
 | POST | `/interviews/{id}/questions/{idx}/speech` | upload a recording (multipart `audio`) → transcript to review |
 | POST | `/interviews/{id}/answers` | now also takes `speech_take_id` for spoken answers |
 | GET | `/interviews/{id}/questions/{idx}/audio` | play back a submitted answer |

@@ -28,7 +28,9 @@ export default function InterviewRoom() {
   const [notice, setNotice] = useState(null)
   const inputRef = useRef(null)
   const bottomRef = useRef(null)
-  const speaker = useSpeaker(s?.config.language || 'en')
+  const speaker = useSpeaker(s?.config.language || 'en', { serverTts: !!speechCfg?.tts })
+  // Server audio for a question (used only when the browser has no voice for the interview language).
+  const say = (q) => speaker.speak(q.text, { key: `q:${id}:${q.idx}`, fetch: () => interviewApi.questionAudio(id, q.idx) })
 
   useEffect(() => {
     interviewApi.get(id).then(setS).catch((e) => setLoadError(errorMessage(e)))
@@ -48,7 +50,7 @@ export default function InterviewRoom() {
 
   // The interviewer reads each new question aloud.
   useEffect(() => {
-    if (current && voiceOn && speaker.available) speaker.speak(current.text)
+    if (current && voiceOn && speaker.available) say(current)
   }, [current?.idx, speaker.available]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleVoice = () => {
@@ -56,7 +58,7 @@ export default function InterviewRoom() {
     setVoiceOn(on)
     setPref('readQuestions', on ? '1' : '0')
     if (!on) speaker.cancel()
-    else if (current) speaker.speak(current.text)
+    else if (current) say(current)
   }
   const chooseMode = (m) => {
     setMode(m)
@@ -189,8 +191,8 @@ export default function InterviewRoom() {
             <QuestionMeta q={current} />
             {speaker.available && (
               <div className="flex items-center gap-1">
-                <button type="button" onClick={() => speaker.speak(current.text)} className="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100" title="Hear the question again">
-                  {speaker.speaking ? '🔊 Speaking…' : '🔊 Replay'}
+                <button type="button" onClick={() => say(current)} className="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100" title="Hear the question again">
+                  {speaker.loading ? '🔊 Loading…' : speaker.speaking ? '🔊 Speaking…' : '🔊 Replay'}
                 </button>
                 <button type="button" onClick={toggleVoice} aria-pressed={voiceOn} className="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100">
                   {voiceOn ? 'Read aloud: on' : 'Read aloud: off'}
@@ -204,6 +206,7 @@ export default function InterviewRoom() {
           {speaker.blocked && voiceOn && (
             <p className="text-xs text-slate-500">Your browser blocked the interviewer's voice until you interact with the page. Press 🔊 Replay to hear the question.</p>
           )}
+          {speaker.error && voiceOn && <p className="text-xs text-slate-500">{speaker.error}</p>}
           {speaker.voicesLoaded && !speaker.available && (
             <p className="text-xs text-slate-500">
               {lang === 'ur'

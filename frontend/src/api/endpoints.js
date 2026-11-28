@@ -56,6 +56,11 @@ export const interviewApi = {
     form.append('audio', blob, filename)
     return api.post(`/interviews/${id}/questions/${questionIdx}/speech`, form).then((r) => r.data)
   },
+  // Server voice (ElevenLabs) for browsers without a voice for the interview language → audio/mpeg Blob
+  questionAudio: (id, questionIdx) =>
+    api.get(`/interviews/${id}/questions/${questionIdx}/tts`, { responseType: 'blob' }).then((r) => r.data),
+  ttsSample: (language) =>
+    api.get('/interviews/tts-sample', { params: { language }, responseType: 'blob' }).then((r) => r.data),
   answerAudio: (id, questionIdx) =>
     api.get(`/interviews/${id}/questions/${questionIdx}/audio`, { responseType: 'blob' }).then((r) => r.data),
 }

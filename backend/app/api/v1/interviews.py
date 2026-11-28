@@ -1,5 +1,7 @@
 import jwt
 from bson import ObjectId
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request, Response, UploadFile, status
 from pymongo.errors import DuplicateKeyError
 
@@ -21,6 +23,8 @@ from app.models.interview import (
 from app.speech import service as speech
 from app.speech.audio import AudioError
 from app.speech.stt import get_transcriber
+from app.speech.tts import CONTENT_TYPE as TTS_CONTENT_TYPE
+from app.speech.tts import SAMPLE_TEXT, TTSError, get_tts
 from app.storage import StorageError
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
@@ -81,7 +85,26 @@ async def speech_config(user: CurrentUser) -> dict:
     """Whether spoken answers are available, and the recording limits (declared before /{interview_id})."""
     s = get_settings()
     return {"enabled": get_transcriber() is not None, "max_seconds": s.answer_max_seconds,
-            "max_takes": s.max_takes_per_question, "max_mb": s.max_audio_mb}
+            "max_takes": s.max_takes_per_question, "max_mb": s.max_audio_mb, "tts": get_tts() is not None}
+
+
+async def _speak(text: str, language: str) -> Response:
+    tts = get_tts()
+    if tts is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Server voice is not configured.")
+    try:
+        audio = await tts.speech(text, language)  # type: ignore[arg-type]
+    except TTSError as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e))
+    return Response(content=audio, media_type=TTS_CONTENT_TYPE, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/tts-sample")
+@limiter.limit(get_settings().tts_rate_limit, key_func=_user_key)
+async def tts_sample(request: Request, response: Response, user: CurrentUser,
+                     language: Literal["en", "ur"] = "en") -> Response:
+    """The interviewer's greeting, for the speaker check before an interview (server voice fallback)."""
+    return await _speak(SAMPLE_TEXT[language], language)
 
 
 @router.get("/{interview_id}", response_model=InterviewOut)
@@ -135,6 +158,18 @@ async def record_answer(request: Request, response: Response, interview_id: str,
         raise HTTPException(e.status, str(e))
     return SpeechTakeOut(take_id=str(take["_id"]), transcript=take["transcript"], duration_s=take["duration_s"],
                          processing_ms=take["processing_ms"], takes_left=take["takes_left"])
+
+
+@router.get("/{interview_id}/questions/{question_idx}/tts")
+@limiter.limit(get_settings().tts_rate_limit, key_func=_user_key)
+async def question_tts(request: Request, response: Response, interview_id: str, question_idx: int,
+                       user: CurrentUser) -> Response:
+    """A question read aloud by the server voice (for browsers without a voice for the interview language)."""
+    doc = await _owned(user, interview_id)
+    qs = doc["questions"]
+    if not 0 <= question_idx < len(qs):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
+    return await _speak(qs[question_idx]["text"], doc["config"]["language"])
 
 
 @router.get("/{interview_id}/questions/{question_idx}/audio")

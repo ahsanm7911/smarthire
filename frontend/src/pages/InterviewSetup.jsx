@@ -32,11 +32,18 @@ export default function InterviewSetup() {
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [voiceEnabled, setVoiceEnabled] = useState(false)
+  const [ttsEnabled, setTtsEnabled] = useState(false)
 
   useEffect(() => {
     userApi.candidateProfile().then(setCandidate).catch(() => setCandidate(null))
     interviewApi.active().then(setActive).catch(() => {})
-    interviewApi.speechConfig().then((c) => setVoiceEnabled(c.enabled)).catch(() => {})
+    interviewApi
+      .speechConfig()
+      .then((c) => {
+        setVoiceEnabled(c.enabled)
+        setTtsEnabled(!!c.tts)
+      })
+      .catch(() => {})
   }, [])
 
   const needsSkills = type === 'technical' || type === 'mixed'
@@ -150,7 +157,7 @@ export default function InterviewSetup() {
           </div>
         </div>
 
-        <DeviceCheck language={language} voiceEnabled={voiceEnabled} />
+        <DeviceCheck language={language} voiceEnabled={voiceEnabled} ttsEnabled={ttsEnabled} />
 
         <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
           {candidate === undefined ? (

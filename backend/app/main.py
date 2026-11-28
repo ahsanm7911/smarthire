@@ -17,6 +17,7 @@ from app.llm import llm_status
 from app.resume_parser.extractors.skills import taxonomy
 from app.resume_parser.nlp import warmup
 from app.speech.stt import WhisperTranscriber, get_transcriber, stt_status
+from app.speech.tts import get_tts
 
 logger = logging.getLogger("smarthire")
 
@@ -50,10 +51,14 @@ async def lifespan(app: FastAPI):
     if added := await bank.seed():
         logger.info("Seeded %d interview questions", added)
     logger.info("Interview LLM: %s", llm_status())
+    tts = get_tts()
+    logger.info("TTS fallback: %s", f"elevenlabs ({tts.model})" if tts else "off (browser voices only)")
     preload = _preload_stt()
     yield
     if preload is not None and not preload.done():
         preload.cancel()
+    if tts is not None:
+        await tts.aclose()
     await mongo.close()
 
 

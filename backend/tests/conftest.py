@@ -41,6 +41,7 @@ os.environ.update(
         "MAX_RESUME_MB": "1",
         "LLM_PROVIDER": "fake",  # never call kie.ai from tests
         "STT_PROVIDER": "fake",  # no Whisper model in the default test run
+        "TTS_PROVIDER": "none",  # never call ElevenLabs from tests (tests inject a mock client)
     }
 )
 
