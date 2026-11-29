@@ -4,12 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/fetch-vision-assets.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/fetch-vision-assets.mjs",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.2.3",
     "axios": "^1.21.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

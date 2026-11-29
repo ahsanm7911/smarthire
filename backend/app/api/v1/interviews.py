@@ -19,6 +19,7 @@ from app.models.interview import (
     InterviewSummaryOut,
     QuestionOut,
     SpeechTakeOut,
+    VisionWindowIn,
 )
 from app.speech import service as speech
 from app.speech.audio import AudioError
@@ -26,6 +27,8 @@ from app.speech.stt import get_transcriber
 from app.speech.tts import CONTENT_TYPE as TTS_CONTENT_TYPE
 from app.speech.tts import SAMPLE_TEXT, TTSError, get_tts
 from app.storage import StorageError
+from app.vision import service as vision
+from app.vision.emotion import VisionError, get_emotion_model
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 
@@ -85,7 +88,8 @@ async def speech_config(user: CurrentUser) -> dict:
     """Whether spoken answers are available, and the recording limits (declared before /{interview_id})."""
     s = get_settings()
     return {"enabled": get_transcriber() is not None, "max_seconds": s.answer_max_seconds,
-            "max_takes": s.max_takes_per_question, "max_mb": s.max_audio_mb, "tts": get_tts() is not None}
+            "max_takes": s.max_takes_per_question, "max_mb": s.max_audio_mb, "tts": get_tts() is not None,
+            "vision": get_emotion_model() is not None}
 
 
 async def _speak(text: str, language: str) -> Response:
@@ -160,6 +164,20 @@ async def record_answer(request: Request, response: Response, interview_id: str,
                          processing_ms=take["processing_ms"], takes_left=take["takes_left"])
 
 
+@router.post("/{interview_id}/questions/{question_idx}/vision", status_code=status.HTTP_201_CREATED)
+@limiter.limit(get_settings().vision_rate_limit, key_func=_user_key)
+async def vision_window(request: Request, response: Response, interview_id: str, question_idx: int,
+                        body: VisionWindowIn, user: CurrentUser) -> dict:
+    """~2 s of webcam metrics + face crops for the current question (facial analysis, Module 5)."""
+    doc = await _owned(user, interview_id)
+    try:
+        return await vision.add_window(user, doc, question_idx, body)
+    except InterviewError as e:
+        raise _http(e)
+    except VisionError as e:
+        raise HTTPException(e.status, str(e))
+
+
 @router.get("/{interview_id}/questions/{question_idx}/tts")
 @limiter.limit(get_settings().tts_rate_limit, key_func=_user_key)
 async def question_tts(request: Request, response: Response, interview_id: str, question_idx: int,
@@ -190,5 +208,6 @@ async def delete_interview(interview_id: str, user: CurrentUser) -> Response:
     """Delete an interview with all its recordings."""
     doc = await _owned(user, interview_id)
     await speech.delete_interview_takes(doc["_id"])
+    await vision.delete_interview_windows(doc["_id"])
     await get_db().interviews.delete_one({"_id": doc["_id"], "user_id": user["_id"]})
     return Response(status_code=status.HTTP_204_NO_CONTENT)

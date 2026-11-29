@@ -9,6 +9,8 @@ import { SpeechSummary } from '../speech/SpeechUI'
 import VoiceAnswer from '../speech/VoiceAnswer'
 import { recorderSupported } from '../speech/useRecorder'
 import { useSpeaker } from '../speech/useSpeaker'
+import { cameraSupported, useFaceTracker } from '../vision/useFaceTracker'
+import { CameraPreview, VisionSummary } from '../vision/VisionUI'
 
 const MAX = 4000
 const pref = (key, fallback) => localStorage.getItem(`smarthire.${key}`) ?? fallback
@@ -38,6 +40,19 @@ export default function InterviewRoom() {
   }, [id])
 
   const voiceAvailable = !!speechCfg?.enabled && recorderSupported
+
+  // Facial analysis: on when the candidate agreed at setup and the server supports it; can be turned off here.
+  const [camOff, setCamOff] = useState(false)
+  const currentIdx = useRef(null)
+  useEffect(() => {
+    currentIdx.current = s?.current_question?.idx ?? null
+  }, [s])
+  const camWanted = !!s && s.status === 'active' && !!s.config.camera && !!speechCfg?.vision && cameraSupported
+  const tracker = useFaceTracker({
+    enabled: camWanted && !camOff,
+    nudges: true,
+    onWindow: (w) => (currentIdx.current == null ? null : interviewApi.visionWindow(id, currentIdx.current, w)),
+  })
   const answerMode = voiceAvailable ? mode : 'type'
   const current = s?.current_question
 
@@ -46,6 +61,11 @@ export default function InterviewRoom() {
       if (answerMode === 'type') inputRef.current?.focus()
       bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
     }
+  }, [current?.idx]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Camera frames between questions belong to neither question.
+  useEffect(() => {
+    tracker.discard()
   }, [current?.idx]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The interviewer reads each new question aloud.
@@ -83,6 +103,7 @@ export default function InterviewRoom() {
     setBusy(skipped ? 'skip' : 'answer')
     setError(null)
     speaker.cancel()
+    await tracker.flush() // the last seconds of camera data belong to this answer
     const body = skipped
       ? { question_idx: current.idx, skipped: true }
       : voice
@@ -175,6 +196,7 @@ export default function InterviewRoom() {
             modules (6–7). The “answer depth” signal shown here is only what was used to adapt question difficulty.
           </p>
           <SpeechSummary s={s.speech_summary} />
+          <VisionSummary s={s.vision_summary} />
           <div className="mt-4 flex gap-2">
             <Link to="/interview/new" className="inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
               Start another
@@ -182,6 +204,8 @@ export default function InterviewRoom() {
           </div>
         </Card>
       )}
+
+      {camWanted && !camOff && <CameraPreview tracker={tracker} onTurnOff={() => setCamOff(true)} />}
 
       {history.length > 0 && <Transcript questions={history} language={lang} showAssessment={finished} interviewId={id} />}
 

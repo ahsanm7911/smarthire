@@ -41,6 +41,7 @@ os.environ.update(
         "MAX_RESUME_MB": "1",
         "LLM_PROVIDER": "fake",  # never call kie.ai from tests
         "STT_PROVIDER": "fake",  # no Whisper model in the default test run
+        "VISION_PROVIDER": "fake",  # no TensorFlow model in the default test run
         "TTS_PROVIDER": "none",  # never call ElevenLabs from tests (tests inject a mock client)
     }
 )
@@ -68,7 +69,7 @@ async def _app():
 @pytest.fixture
 async def client(_app):
     db = mongo.get_db()
-    for name in ("users", "resumes", "refresh_tokens", "interviews", "speech_takes"):
+    for name in ("users", "resumes", "refresh_tokens", "interviews", "speech_takes", "vision_windows"):
         await db[name].delete_many({})
     transport = httpx.ASGITransport(app=_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:

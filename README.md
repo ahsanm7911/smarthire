@@ -2,13 +2,16 @@
 
 AI-powered mock interview platform (NUML Software Engineering FYP). Built module by module.
 
+**Branches:** `main` is the Semester 7 deliverable (Modules 1–4) and stays frozen. Modules 5–8 (Semester 8) are
+developed on `semester-8`.
+
 | # | Module | Status |
 |---|--------|--------|
 | 1 | User Authentication & Profile | ✅ Done |
 | 2 | Resume Analysis | ✅ Done |
 | 3 | AI Question Generator (kie.ai) | ✅ Done |
-| 4 | Voice Interaction (TTS + Whisper) | 🔍 Ready for review |
-| 5 | Facial Expression Analysis | — |
+| 4 | Voice Interaction (TTS + Whisper) | ✅ Done (Semester 7, `main`) |
+| 5 | Facial Expression Analysis (MediaPipe + DeepFace) | 🔍 Ready for review (`semester-8`) |
 | 6 | Confidence Scoring Engine | — |
 | 7 | Feedback Report Generator | — |
 | 8 | Admin Panel | — |
@@ -170,3 +173,34 @@ you said. Tests that load the real model: `RUN_WHISPER_TESTS=1 uv run pytest -k 
 | POST | `/interviews/{id}/answers` | now also takes `speech_take_id` for spoken answers |
 | GET | `/interviews/{id}/questions/{idx}/audio` | play back a submitted answer |
 | DELETE | `/interviews/{id}` | delete an interview and its recordings |
+
+## Module 5: what's included
+- **Hybrid facial analysis.** The browser runs **MediaPipe Face Landmarker** (`@mediapipe/tasks-vision`, self-hosted
+  in `frontend/public/vision/`, fetched by `npm run dev`/`build`) on every frame, capped at ~30 fps. Per frame it
+  measures face presence, head pose, iris position, blinks (blendshapes with hysteresis), facial tension (brow
+  lowering + lip pressing) and head motion
+- **Eye contact**: head and eyes within a tolerance of a calibrated "looking at the camera" pose. The calibration is
+  a 3-second step in the setup page's camera check and is remembered in the browser
+- **7 emotions on the server**: every ~2 s the browser sends one window of numbers plus up to 4 small face crops
+  (96×96 JPEG). FastAPI decodes them with **OpenCV** and classifies them with **DeepFace** (angry, disgust, fear,
+  happy, sad, surprise, neutral, `detector_backend="skip"` because MediaPipe already found the face)
+- **Stress estimate (0–100)**: a transparent weighted heuristic (`app/vision/metrics.py`) of negative-expression
+  share, blink-rate elevation over a ~17/min baseline, facial tension and head jitter. Labelled as an estimate, not a
+  clinical measure
+- **Privacy**: opt-in per interview ("Analyse my facial expressions" at setup, `config.camera`). No video or images
+  are stored; crops are classified in memory and only the numbers are kept (`vision_windows`, deleted with the
+  interview). The candidate can turn the camera off during the interview
+- **During the interview**: a small self-view with a face-detected dot, and gentle nudges ("Try to look at the
+  camera" when eye contact is under 40% over 10 s; "We can't see your face"), at most one every 20 s
+- **After the interview**: per-answer eye contact, stress estimate, main expression, blink rate and an emotion
+  bar, plus a session summary with a per-question eye-contact/stress chart (`vision_summary`, input to Module 6)
+- Settings: `VISION_PROVIDER=deepface|fake|none`, `VISION_PRELOAD`, `VISION_CONCURRENCY`, `VISION_MAX_CROPS`. The
+  DeepFace emotion weights download to `~/.deepface` on first start
+- Evaluation: `uv run python -m eval.vision` (server latency/throughput; `--images DIR` adds accuracy on labelled
+  faces). Browser fps is recorded with every interview (`avg_fps`)
+
+### API (`/api/v1`)
+| Method | Path | |
+|---|---|---|
+| POST | `/interviews/{id}/questions/{idx}/vision` | ~2 s window of webcam metrics + face crops for the current question |
+| GET | `/interviews/speech-config` | now also `vision`: facial analysis available? |

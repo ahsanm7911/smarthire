@@ -61,6 +61,9 @@ export const interviewApi = {
     api.get(`/interviews/${id}/questions/${questionIdx}/tts`, { responseType: 'blob' }).then((r) => r.data),
   ttsSample: (language) =>
     api.get('/interviews/tts-sample', { params: { language }, responseType: 'blob' }).then((r) => r.data),
+  // ~2 s of webcam metrics + face crops for the current question (facial analysis)
+  visionWindow: (id, questionIdx, body) =>
+    api.post(`/interviews/${id}/questions/${questionIdx}/vision`, body).then((r) => r.data),
   answerAudio: (id, questionIdx) =>
     api.get(`/interviews/${id}/questions/${questionIdx}/audio`, { responseType: 'blob' }).then((r) => r.data),
 }

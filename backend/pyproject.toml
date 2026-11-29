@@ -20,6 +20,9 @@ dependencies = [
     "python-docx>=1.1",
     "faster-whisper>=1.2.1",
     "jiwer>=4.0.0",
+    "deepface>=0.0.105",
+    "tf-keras>=2.21.0",
+    "opencv-python-headless>=5.1.0.95",
 ]
 
 [project.optional-dependencies]

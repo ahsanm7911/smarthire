@@ -86,6 +86,16 @@ class Settings(BaseSettings):
     tts_timeout_s: float = 20.0
     tts_rate_limit: str = "120/hour"
 
+    # Facial analysis (Module 5). The browser tracks the face with MediaPipe (eye contact, blinks, head pose) and
+    # sends ~2 s windows with a few face crops; the server classifies the crops into 7 emotions with DeepFace.
+    # "fake" = canned emotions (tests), "none" = facial analysis off. No images or video are stored.
+    vision_provider: Literal["deepface", "fake", "none"] = "deepface"
+    vision_preload: bool = True
+    vision_concurrency: int = Field(default=2, ge=1, le=8)
+    vision_max_crops: int = Field(default=4, ge=0, le=8)  # face crops per window
+    vision_max_crop_kb: int = 40
+    vision_rate_limit: str = "3600/hour"  # one window every 2 s ≈ 1800/hour per candidate
+
     @field_validator("local_storage_dir", mode="after")
     @classmethod
     def _absolute_storage_dir(cls, v: Path) -> Path:

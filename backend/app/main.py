@@ -18,6 +18,7 @@ from app.resume_parser.extractors.skills import taxonomy
 from app.resume_parser.nlp import warmup
 from app.speech.stt import WhisperTranscriber, get_transcriber, stt_status
 from app.speech.tts import get_tts
+from app.vision.emotion import DeepFaceEmotion, get_emotion_model, vision_status
 
 logger = logging.getLogger("smarthire")
 
@@ -42,6 +43,21 @@ def _preload_stt() -> asyncio.Task | None:
     return asyncio.create_task(run())
 
 
+def _preload_vision() -> asyncio.Task | None:
+    """Load TensorFlow + the DeepFace emotion model in the background (and download its weights early)."""
+    m = get_emotion_model()
+    if not isinstance(m, DeepFaceEmotion) or not get_settings().vision_preload:
+        return None
+
+    async def run():
+        try:
+            await asyncio.to_thread(m.load)
+        except Exception:  # noqa: BLE001 - logged by the model; windows are still stored without emotions
+            pass
+
+    return asyncio.create_task(run())
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await mongo.connect()
@@ -53,10 +69,11 @@ async def lifespan(app: FastAPI):
     logger.info("Interview LLM: %s", llm_status())
     tts = get_tts()
     logger.info("TTS fallback: %s", f"elevenlabs ({tts.model})" if tts else "off (browser voices only)")
-    preload = _preload_stt()
+    preloads = [t for t in (_preload_stt(), _preload_vision()) if t is not None]
     yield
-    if preload is not None and not preload.done():
-        preload.cancel()
+    for t in preloads:
+        if not t.done():
+            t.cancel()
     if tts is not None:
         await tts.aclose()
     await mongo.close()
@@ -107,7 +124,8 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["health"])
     async def health() -> dict:
         db_ok = await mongo.ping()
-        return {"status": "ok" if db_ok else "degraded", "database": db_ok, "speech_to_text": stt_status()}
+        return {"status": "ok" if db_ok else "degraded", "database": db_ok, "speech_to_text": stt_status(),
+                "facial_analysis": vision_status()}
 
     return app
 

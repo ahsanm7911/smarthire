@@ -1,10 +1,11 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.interview.schemas import InterviewConfig
 from app.speech import metrics as speech_metrics
+from app.vision import metrics as vision_metrics
 
 AnswerText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
@@ -45,6 +46,8 @@ class AnswerOut(BaseModel):
     response_seconds: int
     mode: Literal["text", "voice"] = "text"
     speech: SpeechAnswerOut | None = None
+    # Facial metrics (eye contact, emotions, stress estimate); shown only after the interview ends.
+    vision: dict | None = None
 
     @classmethod
     def from_doc(cls, a: dict | None, finished: bool) -> "AnswerOut | None":
@@ -56,6 +59,7 @@ class AnswerOut(BaseModel):
             speech=SpeechAnswerOut(transcript_raw=sp["transcript_raw"], edited=sp["edited"],
                                    duration_s=sp["duration_s"], metrics=sp["metrics"] if finished else None)
             if sp else None,
+            vision=a.get("vision") if finished else None,
         )
 
 
@@ -113,6 +117,7 @@ class InterviewOut(InterviewSummaryOut):
     questions: list[QuestionOut]
     ai_generated: bool  # False when the session ran entirely on the question bank
     speech_summary: dict | None = None  # voice answers only, after the interview ends (input to Module 6)
+    vision_summary: dict | None = None  # webcam metrics, after the interview ends (input to Module 6)
 
     @classmethod
     def from_doc(cls, d: dict) -> "InterviewOut":
@@ -134,4 +139,20 @@ class InterviewOut(InterviewSummaryOut):
             questions=qs,
             ai_generated=any(q["source"] == "llm" for q in d["questions"]),
             speech_summary=speech_metrics.summarise(d["questions"]) if finished else None,
+            vision_summary=vision_metrics.summarise(d["questions"]) if finished else None,
         )
+
+
+class VisionWindowIn(BaseModel):
+    """~2 s of webcam tracking for the current question (computed in the browser with MediaPipe)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    duration_s: float = Field(gt=0.2, le=10)
+    frames: int = Field(ge=0, le=600)
+    face_frames: int = Field(ge=0, le=600)
+    eye_contact_frames: int = Field(ge=0, le=600)
+    blinks: int = Field(ge=0, le=60)
+    head_motion: float | None = Field(default=None, ge=0, le=1000)  # degrees per second
+    tension: float | None = Field(default=None, ge=0, le=1)  # brow lowering + lip pressing, 0–1
+    crops: list[Annotated[str, StringConstraints(max_length=80_000)]] = Field(default_factory=list, max_length=8)

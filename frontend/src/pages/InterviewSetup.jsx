@@ -6,6 +6,7 @@ import { Alert, Button, Card } from '../components/ui'
 import { TYPE_LABEL } from '../components/interview'
 import { useAuth } from '../context/AuthContext'
 import DeviceCheck from '../speech/DeviceCheck'
+import { cameraSupported } from '../vision/useFaceTracker'
 
 const TYPES = [
   ['mixed', 'A realistic mix: warm-up, technical, behavioural and HR questions.'],
@@ -33,6 +34,9 @@ export default function InterviewSetup() {
   const [busy, setBusy] = useState(false)
   const [voiceEnabled, setVoiceEnabled] = useState(false)
   const [ttsEnabled, setTtsEnabled] = useState(false)
+  const [visionEnabled, setVisionEnabled] = useState(false)
+  const [camera, setCamera] = useState(() => localStorage.getItem('smarthire.camera') !== '0')
+  const useCamera = visionEnabled && cameraSupported && camera
 
   useEffect(() => {
     userApi.candidateProfile().then(setCandidate).catch(() => setCandidate(null))
@@ -42,6 +46,7 @@ export default function InterviewSetup() {
       .then((c) => {
         setVoiceEnabled(c.enabled)
         setTtsEnabled(!!c.tts)
+        setVisionEnabled(!!c.vision)
       })
       .catch(() => {})
   }, [])
@@ -59,6 +64,7 @@ export default function InterviewSetup() {
         language,
         difficulty_mode: difficulty === 'adaptive' ? 'adaptive' : 'fixed',
         start_difficulty: difficulty === 'adaptive' ? 'medium' : difficulty,
+        camera: useCamera,
       })
       navigate(`/interview/${s.id}`)
     } catch (e) {
@@ -157,7 +163,29 @@ export default function InterviewSetup() {
           </div>
         </div>
 
-        <DeviceCheck language={language} voiceEnabled={voiceEnabled} ttsEnabled={ttsEnabled} />
+        {visionEnabled && cameraSupported && (
+          <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-4">
+            <input
+              type="checkbox"
+              checked={camera}
+              onChange={(e) => {
+                setCamera(e.target.checked)
+                localStorage.setItem('smarthire.camera', e.target.checked ? '1' : '0')
+              }}
+              className="mt-1 h-4 w-4 accent-brand-600"
+            />
+            <span className="text-sm">
+              <span className="font-semibold text-slate-700">Analyse my facial expressions</span>
+              <span className="block text-slate-500">
+                Uses your webcam to measure eye contact, expressions and signs of stress, for your feedback. Tracking
+                runs in your browser; only small face snapshots are checked by the server and nothing is recorded or
+                stored as video or images.
+              </span>
+            </span>
+          </label>
+        )}
+
+        <DeviceCheck language={language} voiceEnabled={voiceEnabled} ttsEnabled={ttsEnabled} cameraEnabled={useCamera} />
 
         <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
           {candidate === undefined ? (

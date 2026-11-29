@@ -179,6 +179,7 @@ async def start_session(user: dict, config: InterviewConfig) -> dict:
 async def submit_answer(session: dict, question_idx: int, text: str | None, skipped: bool,
                         speech_take_id: str | None = None) -> dict:
     from app.speech import service as speech  # local import: the speech service imports this module
+    from app.vision import service as vision
 
     db = get_db()
     if session["status"] != "active":
@@ -198,7 +199,9 @@ async def submit_answer(session: dict, question_idx: int, text: str | None, skip
     asked = asked if asked.tzinfo else asked.replace(tzinfo=UTC)
     answer = {"text": None if skipped else text, "skipped": skipped, "submitted_at": now,
               "response_seconds": min(int((now - asked).total_seconds()), 86_400),
-              "mode": "voice" if speech_doc else "text", "speech": speech_doc}
+              "mode": "voice" if speech_doc else "text", "speech": speech_doc,
+              "vision": await vision.question_vision(session["_id"], question_idx)
+              if session["config"].get("camera") else None}
     # Atomic claim of the question: a double submit gets 409 instead of a second LLM call.
     res = await db.interviews.update_one(
         {"_id": session["_id"], "status": "active", f"questions.{question_idx}.answer": None},

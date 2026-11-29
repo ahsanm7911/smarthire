@@ -1,5 +1,6 @@
 // Shared bits for the interview pages.
 import { AnswerAudio, SpeechMetrics } from '../speech/SpeechUI'
+import { VisionMetrics } from '../vision/VisionUI'
 
 export const TYPE_LABEL = { hr: 'HR', technical: 'Technical', behavioural: 'Behavioural', mixed: 'Mixed' }
 export const LANG_LABEL = { en: 'English', ur: 'اردو' }
@@ -71,6 +72,7 @@ export function Transcript({ questions, language, showAssessment = false, interv
                 </p>
                 {q.answer.mode === 'voice' && interviewId && <AnswerAudio interviewId={interviewId} questionIdx={q.idx} />}
                 {q.answer.speech?.metrics && <SpeechMetrics m={q.answer.speech.metrics} />}
+                {q.answer.vision && <VisionMetrics m={q.answer.vision} />}
               </>
             )
           ) : (

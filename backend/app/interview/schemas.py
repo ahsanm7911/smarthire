@@ -22,6 +22,7 @@ class InterviewConfig(BaseModel):
     start_difficulty: Difficulty = "medium"
     num_questions: int = Field(default=8, ge=3, le=15)
     language: Language = "en"
+    camera: bool = False  # the candidate agreed to facial analysis (webcam metrics, no video stored)
 
 
 # ----------------------------------------------------------------------------- LLM output contracts
