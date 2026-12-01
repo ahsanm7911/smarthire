@@ -44,6 +44,14 @@ dev = [
     "rapidfuzz>=3.14.6",
 ]
 
+[tool.uv]
+# The project is developed on both Linux and Windows. Make uv only pick package versions that ship wheels for
+# both (some nvidia-* releases in the `gpu` extra are Linux-only).
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"

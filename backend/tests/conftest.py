@@ -6,6 +6,7 @@ is downloaded/started via pymongo-inmemory (no Docker or Atlas needed).
 
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -17,9 +18,12 @@ _inmemory = None
 if os.environ.get("MONGODB_URI_TEST"):
     _uri = os.environ["MONGODB_URI_TEST"]
 else:
-    # Ubuntu 26.04 has no official mongod build yet; the 24.04 build runs fine.
-    os.environ.setdefault("PYMONGOIM__OPERATING_SYSTEM", "ubuntu")
-    os.environ.setdefault("PYMONGOIM__OS_VERSION", "24")
+    if sys.platform.startswith("linux"):
+        # Ubuntu 26.04 has no official mongod build yet; the 24.04 build runs fine.
+        # Only applied on Linux: elsewhere pymongo-inmemory picks the native build
+        # (forcing "ubuntu" on Windows downloads a Linux ELF -> WinError 193).
+        os.environ.setdefault("PYMONGOIM__OPERATING_SYSTEM", "ubuntu")
+        os.environ.setdefault("PYMONGOIM__OS_VERSION", "24")
     os.environ.setdefault("PYMONGOIM__MONGO_VERSION", "8.0")
     from pymongo_inmemory import Mongod
 
@@ -61,7 +65,8 @@ def pytest_sessionfinish(session, exitstatus):
 
 @pytest.fixture(scope="session")
 async def _app():
-    async with LifespanManager(app) as manager:
+    # Default startup timeout is 5s; a cold first run (fresh mongod, uncompiled deps) can exceed it.
+    async with LifespanManager(app, startup_timeout=60) as manager:
         yield manager.app
         await mongo.get_client().drop_database("smarthire_test")
 

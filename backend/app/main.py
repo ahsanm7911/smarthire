@@ -1,6 +1,13 @@
 import asyncio
 import logging
+import sys
 from contextlib import asynccontextmanager
+
+# On Windows, stdout/stderr default to the ANSI code page (cp1252) when piped (e.g. by ./start), and libraries
+# that print emoji (DeepFace's logger) then crash with UnicodeEncodeError. Always write UTF-8.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure") and (_stream.encoding or "").lower().replace("-", "") != "utf8":
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware

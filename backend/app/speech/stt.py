@@ -8,6 +8,8 @@ model falls back to CPU with a warning instead of failing interviews.
 
 import asyncio
 import logging
+import os
+import sys
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -64,7 +66,32 @@ class Transcriber(Protocol):
     def status(self) -> dict: ...
 
 
+_dll_dirs: list = []  # keep the add_dll_directory handles alive for the life of the process
+
+
+def _register_cuda_dlls() -> None:
+    """On Windows, make the pip-installed CUDA libraries (`--extra gpu`) loadable by CTranslate2.
+
+    Linux finds them through LD_LIBRARY_PATH (set by ./start); Windows ignores that and, since Python 3.8, PATH
+    too, so the nvidia/*/bin folders must be registered explicitly. No-op elsewhere or without the gpu extra.
+    """
+    if sys.platform != "win32" or _dll_dirs:
+        return
+    try:
+        import nvidia
+    except ImportError:
+        return
+    for root in nvidia.__path__:
+        for pkg in ("cublas", "cudnn", "cuda_nvrtc"):
+            path = os.path.join(root, pkg, "bin")
+            if os.path.isdir(path):
+                _dll_dirs.append(os.add_dll_directory(path))
+                # CTranslate2 loads cuBLAS/cuDNN with a plain LoadLibrary, which still honours PATH.
+                os.environ["PATH"] = path + os.pathsep + os.environ.get("PATH", "")
+
+
 def cuda_available() -> bool:
+    _register_cuda_dlls()
     try:
         import ctranslate2
 
@@ -97,6 +124,7 @@ class WhisperTranscriber:
         }
 
     def _try_load(self, engine: dict):
+        _register_cuda_dlls()
         from faster_whisper import WhisperModel
 
         model = WhisperModel(engine["model"], device=engine["device"], compute_type=engine["compute_type"],
