@@ -1,0 +1,338 @@
+\documentclass[12pt, oneside]{report}
+% SOP 3.8.1: A4, top/bottom/right 1 inch, left 1.25 inch
+\usepackage[a4paper, top=1in, bottom=1in, right=1in, left=1.25in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{setspace}    % For line spacing
+\usepackage{indentfirst} % Indent first paragraph
+\usepackage[toc]{appendix}
+\usepackage{caption}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, shapes.multipart, shapes.misc, fit, calc, backgrounds}
+\usepackage{pgf-umlsd}
+
+% ---------------- Helpers for requirement / use case tables and UML diagrams ----------------
+% \FR{ID}{Title}{Description}{Priority}{Rationale}{Fit criterion}
+\newcommand{\FR}[6]{%
+\begin{table}[H]
+    \centering
+    \caption{#1: #2}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|p{3.2cm}|p{10.2cm}|}
+        \hline
+        \textbf{Requirement ID} & #1 \\ \hline
+        \textbf{Title} & #2 \\ \hline
+        \textbf{Description and Priority} & #3 \newline \textbf{Priority:} #4 \\ \hline
+        \textbf{Rationale} & #5 \\ \hline
+        \textbf{Fit Criterion} & #6 \\ \hline
+    \end{tabular}
+\end{table}}
+% \UC{ID}{Name}{Actors}{Related FRs}{Pre-conditions}{Main flow (itemize body)}{Alternative flows}{Post-conditions}
+\newcommand{\UC}[8]{%
+\begin{table}[htbp]
+    \centering
+    \caption{Use case #1: #2}
+    \renewcommand{\arraystretch}{1.2}
+    \small
+    \begin{tabular}{|p{3.0cm}|p{10.4cm}|}
+        \hline
+        \textbf{Use Case ID} & #1 \\ \hline
+        \textbf{Use Case Name} & #2 \\ \hline
+        \textbf{Actors} & #3 \\ \hline
+        \textbf{Requirements} & #4 \\ \hline
+        \textbf{Pre-conditions} & #5 \\ \hline
+        \textbf{Main Success Scenario} & \vspace{-0.6\baselineskip}\begin{enumerate}[leftmargin=*, nosep]#6\end{enumerate}\vspace{-0.6\baselineskip} \\ \hline
+        \textbf{Alternative Flows} & #7 \\ \hline
+        \textbf{Post-conditions} & #8 \\ \hline
+    \end{tabular}
+\end{table}}
+% UML actor (stick figure): \actor{name}{position}{label}
+\tikzset{
+  usecase/.style={ellipse, draw, fill=blue!6, minimum height=0.85cm, minimum width=3.2cm, align=center, font=\footnotesize, inner sep=1pt},
+  umlclass/.style={rectangle split, rectangle split parts=3, draw, fill=yellow!8, align=left, font=\scriptsize, inner sep=3pt, text width=#1},
+  umlclass/.default=3.6cm,
+  comp/.style={draw, fill=blue!5, rounded corners=1pt, align=center, font=\footnotesize, minimum height=0.8cm, inner sep=3pt},
+}
+\newcommand{\actor}[3]{%
+  \begin{scope}[shift={#2}]
+    \draw[thick] (0,0.55) circle (0.17);
+    \draw[thick] (0,0.38) -- (0,-0.05);
+    \draw[thick] (-0.28,0.25) -- (0.28,0.25);
+    \draw[thick] (0,-0.05) -- (-0.22,-0.42);
+    \draw[thick] (0,-0.05) -- (0.22,-0.42);
+    \node[font=\footnotesize, align=center] (#1) at (0,0.1) {};
+    \node[font=\footnotesize\bfseries, align=center, below] at (0,-0.45) {#3};
+  \end{scope}}
+
+% SOP 3.8.3: Times New Roman look-alike, body 12 pt, line spacing 1.5
+\usepackage{mathptmx}
+\onehalfspacing                  % equals Word's 1.5 lines
+\setlength{\parindent}{1.27cm}   % Paragraph indentation
+
+% SOP 3.9.9: headings up to the third level in the table of contents
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+
+% SOP 3.8.11: captions Times New Roman 10 pt (footnotesize = 10 pt at 12 pt body)
+\captionsetup{font=footnotesize, labelfont=footnotesize}
+\captionsetup[table]{position=above}   % table title on top
+\captionsetup[figure]{position=below}  % figure title below
+
+% Names of the front-matter lists (SOP 3.9)
+\renewcommand{\contentsname}{TABLE OF CONTENTS}
+\renewcommand{\listfigurename}{LIST OF FIGURES}
+\renewcommand{\listtablename}{LIST OF TABLES}
+
+% ------------------------------------------------------------------
+% EDIT THESE DETAILS ONCE - they are reused on every front page
+% (SOP Appendix D: do not use Ms/Mr/Sir; Dr./Prof./Engr. are allowed)
+% ------------------------------------------------------------------
+\newcommand{\ProjectTitle}{SmartHire: Intelligent AI Interview Simulator}
+\newcommand{\StudentA}{Areeba Nasir}
+\newcommand{\StudentB}{Amra Arshad}
+\newcommand{\StudentC}{Imaan Saghir}
+\newcommand{\Supervisor}{Sobia Yousuf}
+% Degree: Software Engineering / Computer Science / Information Technology / Artificial Intelligence
+\newcommand{\DegreeName}{Software Engineering}
+\newcommand{\Campus}{Rawalpindi}
+\newcommand{\SubmissionDate}{June, 2027}
+\newcommand{\ReportDate}{DD/MM/YYYY}
+\newcommand{\TurnitinDate}{DD-Month-YYYY HH:MM PKT}
+% ------------------------------------------------------------------
+
+% SOP 3.8.4/3.8.5: chapter title 18 pt bold; sections 16, subsections 14, sub-subsections 12 (bold)
+% Numbered chapters: the number and name are printed only on the separator page (\chapterdivider),
+% so the \chapter heading itself prints nothing; it still numbers the chapter and feeds the TOC.
+\makeatletter
+\titleformat{\chapter}[hang]{}{}{0pt}{\@gobble}
+\makeatother
+% Unnumbered headings (Abstract, Certificate, Declaration, References ...): 16 pt bold caps centred
+\titleformat{name=\chapter, numberless}[display]
+  {\centering\bfseries\fontsize{16}{20}\selectfont}{}{0pt}{\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{-2\baselineskip}{0pt}
+\titlespacing*{name=\chapter, numberless}{0pt}{0pt}{20pt}
+\titleformat{\section}
+  {\normalfont\fontsize{16}{19}\bfseries}{\thesection}{0.5em}{}
+\titleformat{\subsection}
+  {\normalfont\fontsize{14}{17}\bfseries}{\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}
+  {\normalfont\fontsize{12}{15}\bfseries}{\thesubsubsection}{0.5em}{}
+
+% SOP 3.8.8: separator page before each chapter/appendix:
+% number 18 pt bold, name 22 pt bold, caps, centred, WITH a page number.
+\newcommand{\separator}[2]{%
+  \clearpage
+  \thispagestyle{plain}%
+  \vspace*{\fill}
+  \begin{center}
+    {\fontsize{18}{22}\bfseries\selectfont \MakeUppercase{#1}\par}
+    \vspace{10pt}
+    {\fontsize{22}{26}\bfseries\selectfont \MakeUppercase{#2}\par}
+  \end{center}
+  \vspace*{\fill}
+  \clearpage
+}
+\newcommand{\chapterdivider}[2]{\separator{Chapter #1}{#2}}
+
+\usepackage[hidelinks]{hyperref} % keep hyperref last among packages
+
+\begin{document}
+
+% ------------------------- Title Page (SOP 3.9.1 / Appendix D) -------------------------
+\begin{titlepage}
+    \begin{center}
+        {\fontsize{18}{22}\bfseries\selectfont \MakeUppercase{\ProjectTitle}\par}
+        \vfill
+        \includegraphics[width=2.2in]{graphics/NUMLLogo.png}\par % SOP: 2 - 2.25 inch diameter
+        \vfill
+        {\fontsize{16}{20}\bfseries\selectfont
+         \StudentA\par
+         \StudentB\par
+         \StudentC\par}   % add a fourth line here if the group has four members
+        \vspace{1cm}
+        {\fontsize{16}{20}\selectfont Supervised By\par}
+        {\fontsize{16}{20}\bfseries\selectfont \Supervisor\par}
+        \vfill
+        {\fontsize{14}{17}\itshape\selectfont Submitted for the partial fulfillment of BS \DegreeName\ degree to the Faculty of Engineering \& CS\par}
+        \vspace{1cm}
+        {\fontsize{14}{17}\bfseries\selectfont
+         NATIONAL UNIVERSITY OF MODERN LANGUAGES\par
+         \MakeUppercase{\Campus}\par
+         \SubmissionDate\par}
+    \end{center}
+\end{titlepage}
+
+\pagenumbering{roman}
+
+% ------------------------- Abstract -------------------------
+\chapter*{ABSTRACT}
+\noindent Interview performance decides access to jobs, internships, scholarships and university admissions, yet many students who are academically strong perform poorly in interviews because of nervousness, limited practice and the absence of meaningful feedback. Existing preparation resources are mostly static question lists or generic mock interview platforms that do not adapt to the candidate's own background, do not analyse how an answer is delivered, and rarely support Urdu. \textit{SmartHire: Intelligent AI Interview Simulator} is a web based platform that acts as a virtual interviewer: it reads the candidate's resume, generates personalised HR, technical and behavioural questions, listens to spoken answers, observes facial behaviour through the webcam and reports on the candidate's performance.
+
+The system was developed incrementally as eight modules on a React (Vite, Tailwind CSS) front end and a Python FastAPI back end with MongoDB for persistence. Resumes in PDF or DOCX format are parsed by a rule and spaCy based pipeline into a structured candidate profile. A large language model accessed through the kie.ai gateway plans a personalised interview and, after every answer, rates it and proposes the next question at three difficulty levels, while a deterministic difficulty controller and a curated bilingual question bank keep the interview running even when the model is unavailable. Questions are spoken through the Web Speech API or an ElevenLabs voice, spoken answers are transcribed locally with faster-whisper, and transcripts are analysed for filler words, pace, pauses, repetitions, vocabulary richness and clarity. In the browser, MediaPipe Face Landmarker measures eye contact, blinks, head motion and facial tension, and the server classifies small face crops into seven emotions with DeepFace to produce a transparent stress estimate, without storing any video.
+
+These signals feed a confidence scoring engine and an automated feedback report, and an admin panel manages users and the question bank. The modules were validated with automated PyTest suites and dedicated evaluation scripts: the resume parser reached a macro F1 score of 100\% on a 50 resume test set, the question generator produced schema valid output in 100\% of sessions with 85\% of technical questions personalised to the candidate across six technical domains, and speech recognition achieved a word error rate of 7.2\% on English FLEURS clips on a CPU only laptop, within the 10\% target. SmartHire therefore offers students, particularly in Pakistan, an accessible, bilingual and low cost way to rehearse interviews and to receive specific, actionable feedback.
+
+% ------------------------- Certificate -------------------------
+\chapter*{CERTIFICATE}
+\begin{center}
+    {\fontsize{14}{17}\selectfont \textbf{Dated:} \underline{\hspace{3cm}}}\\[0.8cm]
+    {\fontsize{14}{17}\bfseries\selectfont Final Approval}\\[0.8cm]
+\end{center}
+\noindent It is certified that the project report titled \textbf{`\ProjectTitle'} submitted by \textbf{\StudentA, \StudentB, and \StudentC} for the partial fulfillment of the requirement of \textbf{``Bachelors Degree in \DegreeName''} is approved.
+
+\vspace{1cm}
+\begin{center}
+    {\fontsize{14}{17}\bfseries\selectfont COMMITTEE}
+\end{center}
+\vspace{0.5cm}
+
+\noindent Dr. FirstName LastName \\
+DEAN FEC \hfill Signature: \underline{\hspace{3cm}} \\[0.8cm]
+
+\noindent Dr. Sumaria Nazir \\
+HoD Engineering \hfill Signature: \underline{\hspace{3cm}} \\[0.8cm]
+
+\noindent FirstName LastName \\
+Head Project Committee \hfill Signature: \underline{\hspace{3cm}} \\[0.8cm]
+
+\noindent \Supervisor \\
+Supervisor \hfill Signature: \underline{\hspace{3cm}} \\
+
+% ------------------------- Declaration -------------------------
+\chapter*{DECLARATION}
+\noindent We hereby declare that our dissertation is entirely our work and genuine/original. We understand that in case of discovery of any PLAGIARISM at any stage, our group will be assigned an F (FAIL) grade and it may result in withdrawal of our Bachelor's degree.
+
+\vspace{1cm}
+\noindent\textbf{Group Members} \hfill \textbf{Signature} \\[0.5cm]
+1. \StudentA \hfill \underline{\hspace{5cm}} \\[0.3cm]
+2. \StudentB \hfill \underline{\hspace{5cm}} \\[0.3cm]
+3. \StudentC \hfill \underline{\hspace{5cm}}
+
+% ------------------------- Plagiarism certificate -------------------------
+\chapter*{PLAGIARISM CERTIFICATE}
+\noindent This is to certify that the project entitled \textbf{``\ProjectTitle''}, is being submitted here for the award of the \textbf{``Degree of Bachelor''} in \textbf{``\DegreeName''}. This is the result of the original work by \textbf{\StudentA, \StudentB, and \StudentC} under my supervision and guidance. The work embodied in this project has not been done earlier for the basis of the award of any degree or compatible certificate or similar title of this for any other diploma/examining body or university to the best of my knowledge and belief.
+
+\vspace{15pt}
+
+\noindent
+\textbf{Turnitin Originality Report} \\
+Processed on \TurnitinDate \\
+ID: XXXXXXXXXX \\
+Word Count: 99999
+
+\vspace{10pt}
+
+\noindent
+Similarity Index: \textbf{X\%} \\
+Similarity by Source: \\
+Internet Sources: \textbf{X\%} \\
+Publications: \textbf{X\%} \\
+Student Papers: \textbf{X\%}
+
+\vspace{30pt}
+
+\noindent
+\textbf{Date:} \ReportDate \hfill \textbf{\Supervisor}
+
+% ------------------------- Turnitin report -------------------------
+\chapter*{TURNITIN ORIGINALITY REPORT}
+\noindent
+\textbf{``\ProjectTitle''} by \textbf{\StudentA, \StudentB, and \StudentC} \\
+\textbf{From \Supervisor}
+
+\vspace{10pt}
+
+\noindent
+Processed on \TurnitinDate \\
+ID: \textbf{XXXXXXXXXX} \\
+Word Count: \textbf{99999}
+
+\vspace{10pt}
+
+\noindent
+\textbf{Similarity Index:} X\%
+
+\noindent
+\textbf{Similarity by Source:} \\
+Internet Sources: \textbf{X\%} \\
+Publications: \textbf{X\%} \\
+Student Papers: \textbf{X\%}
+
+\vspace{15pt}
+
+\noindent
+\textbf{SOURCES:}
+
+% ------------------------- Dedication (optional) -------------------------
+\chapter*{DEDICATION}
+\begin{center}
+    \textit{(Optional)}
+\end{center}
+
+\noindent Dedicate your work to the people or cause of your choice. Delete this page if you do not need it.
+
+% ------------------------- Acknowledgment (optional) -------------------------
+\chapter*{ACKNOWLEDGMENT}
+\begin{center}
+    \textit{(Optional)}
+\end{center}
+
+\noindent Students may acknowledge the persons who supported them in the project work but this should be very brief and precise.
+
+% ------------------------- Contents and lists -------------------------
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+
+% ------------------------- Chapters -------------------------
+\clearpage
+\pagenumbering{arabic}
+
+\chapterdivider{1}{Introduction}
+\include{Chapters/chapter1}
+
+\chapterdivider{2}{Background and Existing Work}
+\include{Chapters/chapter2}
+
+\chapterdivider{3}{Requirements Specification}
+\include{Chapters/chapter3}
+
+\chapterdivider{4}{System Modelling}
+\include{Chapters/chapter4}
+
+\chapterdivider{5}{Implementation}
+\include{Chapters/chapter5}
+
+\chapterdivider{6}{Result/Testing, Analysis and Validation}
+\include{Chapters/chapter6}
+
+\chapterdivider{7}{Conclusion and Future Work}
+\include{Chapters/chapter7}
+
+% ------------------------- Appendix -------------------------
+\include{Appendix}
+
+% ------------------------- References -------------------------
+\clearpage
+\renewcommand{\bibname}{REFERENCES}
+\addcontentsline{toc}{chapter}{References}
+\bibliographystyle{IEEEtran}
+\bibliography{Chapters/references}
+
+\end{document}

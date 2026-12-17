@@ -1,0 +1,368 @@
+\chapter{Chapter 06: System Testing}
+
+\section{Context}
+This chapter presents the testing and validation of SmartHire to ensure that all implemented functionalities operate correctly and meet the specified requirements. The testing process evaluates the key modules of the system, including user authentication, profile management, resume upload and analysis, interview configuration, the adaptive interview and answering by voice. Particular attention is given to the behaviour of the system when an AI service is unavailable, so that an interview never stalls.
+
+\section{Testing Methodology}
+\textbf{Requirement-driven functional testing} is the methodology adopted for SmartHire. Each test case is derived from a functional requirement of Chapter 3 and is executed against the running system. The test cases are supported by an automated test suite of 207 tests, written with pytest and HTTPX, which sends real HTTP requests to the FastAPI application backed by a temporary MongoDB server. In the automated tests the LLM and the speech recogniser are replaced by offline fakes, so the results are repeatable and no external service is called; two additional tests run the real Whisper model on recorded speech. The main candidate journey was also carried out end to end in the Chrome browser.\\
+The following methods are used to test the system:
+
+\begin{itemize}
+    \item \textbf{Requirement-Based Testing:} The test cases for each functional requirement given in Chapter 3 are used to verify that the requirement is correctly implemented.
+    \item \textbf{Use Case-Based Testing:} System procedures are validated by simulating real scenarios such as registration, resume upload, configuring an interview and answering questions by voice.
+    \item \textbf{Scenario-Based Testing:} Different user scenarios, with valid and invalid inputs, are used to test the system and confirm its robustness and dependability.
+\end{itemize}
+This approach makes it possible to validate both the functionality of the system and the experience of its users. Table~\ref{tab:autotests} summarises the results of the automated test suite, grouped by module. All 207 tests passed, including the two tests that load the real Whisper model.
+
+{\centering
+\captionof{table}{Results of the Automated Test Suite}\label{tab:autotests}
+\begin{tabular}{|>{\raggedright\arraybackslash}p{7.6cm}|>{\centering\arraybackslash}p{2.4cm}|>{\centering\arraybackslash}p{2.4cm}|}
+\hline
+\textbf{Module} & \textbf{Tests} & \textbf{Passed} \\ \hline
+User Authentication and Authorization & 14 & 14 \\ \hline
+Profile Management & 6 & 6 \\ \hline
+Resume Upload and Storage & 15 & 15 \\ \hline
+Resume Parsing and Analysis & 44 & 44 \\ \hline
+Interview Engine & 24 & 24 \\ \hline
+LLM Integration and Adaptive Difficulty & 37 & 37 \\ \hline
+Speech Recognition & 34 & 34 \\ \hline
+Speech Analysis & 19 & 19 \\ \hline
+Text-to-Speech & 14 & 14 \\ \hline
+\textbf{Total} & \textbf{207} & \textbf{207} \\ \hline
+\end{tabular}\par}
+
+
+\section{Testing Techniques}
+Different viewpoints are used to analyse the system by applying multiple testing approaches, to achieve a comprehensive validation of all components.
+
+\begin{itemize}
+    \item \textbf{Black Box Testing:} This is used to check the functionality of the system without regard to the internal code structure. Inputs are supplied through the interface or the API, and the outputs are compared with the expected results.
+    \item \textbf{Integration Testing:} This testing verifies that modules such as authentication, resume analysis, the interview engine, speech recognition and the database work together and share data correctly.
+    \item \textbf{System Testing:} This technique tests the complete system to make sure that all the modules work together correctly and satisfy the functional requirements.
+\end{itemize}
+These testing techniques verify that the system is dependable and efficient, and that it can handle real-world usage scenarios.
+
+\section{Test Cases}
+The test cases below are designed to test the primary functionalities of SmartHire. Each test case is derived from the system requirements and use cases to cover the behaviour of the system. The system is tested on the following main functionalities:
+
+\begin{itemize}
+    \item Registration, sign in, sign out and password management
+    \item Profile management
+    \item Resume upload, analysis and review
+    \item Interview configuration and the personalised adaptive interview
+    \item Answering by voice and the interview history
+\end{itemize}
+All the test cases were executed on a laptop with an Intel Core i5-8350U processor and no dedicated graphics card, running Ubuntu Linux. The back end was run with Python 3.12 and a local MongoDB 8.0 server, and the front end with Node.js and the Vite development server in the Google Chrome browser. On this CPU-only machine the speech recogniser automatically used the \textit{small} Whisper model with 8-bit precision. The tests that needed an LLM were run with the offline fake provider, which can be set to fail or to return invalid replies, so that both the normal path and the question bank fallback could be checked without depending on the availability of an external service.
+
+Each test case describes the procedure, the test data, the expected results and the actual response of the system. Scenarios with valid input, invalid input and boundary conditions are used to test the robustness, dependability and correctness of the system. The results of these test cases show that the system works as expected and performs its intended functions successfully.
+
+\clearpage
+\subsection{Test Case TC-01 Register}\label{sec:tc01}
+Table~\ref{tab:tc01} presents the test case for validating the registration functionality of SmartHire. The purpose of this test is to verify that a new candidate can create an account by providing a name, an e-mail address and a password that satisfies the password policy. Successful execution confirms that the input is validated, that the account is stored in the database with a hashed password and that the new user is signed in automatically.
+
+\begin{tctable}{TC-01 Register}{tab:tc01}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-01}
+  \tcrow{Test Case Description}{Validate User Registration Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Account creation with valid details}
+  \tcrow{Roles and Responsibilities}{System validates details and creates account}
+  \tcrow{Set Up Procedures}{Open the registration page}
+  \tcrow{Stop Procedures}{Log out or close the browser}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB}
+  \tcrow{Procedural Requirements}{E-mail address not registered before}
+  \tcrow{Test Items and Features}{Authentication Module}
+  \tcrow{Input Specifications}{Name, e-mail and a strong password}
+  \tcrow{Procedural Steps}{Enter details and click Create account}
+  \tcrow{Expected Results}{Account created and user signed in}
+  \tcrow{Output Specifications}{Dashboard displayed; account stored}
+\end{tctable}
+Invalid inputs were also tested. Registering an e-mail address that is already in use was rejected with a clear message, a weak password was refused by the password policy, and a request that tried to set the administrator role was rejected, so every new account is created as a candidate.
+
+\clearpage
+\subsection{Test Case TC-02 Sign In}\label{sec:tc02}
+Table~\ref{tab:tc02} presents the test case for validating the sign in functionality of SmartHire. The purpose of this test is to ensure that a registered user can access the system with valid credentials. Successful execution confirms that the authentication mechanism is functioning correctly, that the user receives an access token and a refresh token, and that the dashboard is displayed.
+
+\begin{tctable}{TC-02 Sign In}{tab:tc02}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-02}
+  \tcrow{Test Case Description}{Validate Sign In Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{User authentication using valid credentials}
+  \tcrow{Roles and Responsibilities}{System validates credentials, grants access}
+  \tcrow{Set Up Procedures}{Open the login page}
+  \tcrow{Stop Procedures}{Log out from the system}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB}
+  \tcrow{Procedural Requirements}{Registered user account exists}
+  \tcrow{Test Items and Features}{Authentication Module}
+  \tcrow{Input Specifications}{Valid e-mail and password}
+  \tcrow{Procedural Steps}{Enter credentials and click Log in}
+  \tcrow{Expected Results}{Dashboard displayed successfully}
+  \tcrow{Output Specifications}{Access granted to candidate functions}
+\end{tctable}
+Wrong passwords and unknown e-mail addresses were rejected with the same message, so the response does not reveal whether an account exists. Requests to protected pages without a token, with an expired token or with a token signed by another key were refused, and an expired session was renewed automatically with the refresh token.
+
+\clearpage
+\subsection{Test Case TC-03 Sign Out}\label{sec:tc03}
+Table~\ref{tab:tc03} presents the test case for validating the sign out functionality of SmartHire. The purpose of this test is to ensure that users can securely end their session after using the system. Successful execution confirms that the system revokes the refresh token, clears the session cookie and redirects the user to the login page, so that the session cannot be resumed by anyone else using the same browser.
+
+\begin{tctable}{TC-03 Sign Out}{tab:tc03}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-03}
+  \tcrow{Test Case Description}{Validate Sign Out Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{User session termination}
+  \tcrow{Roles and Responsibilities}{System logs the user out securely}
+  \tcrow{Set Up Procedures}{Log in as Candidate}
+  \tcrow{Stop Procedures}{Close the browser}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB}
+  \tcrow{Procedural Requirements}{User must be logged in}
+  \tcrow{Test Items and Features}{Authentication Module}
+  \tcrow{Input Specifications}{Click Log out}
+  \tcrow{Procedural Steps}{Select the Log out option}
+  \tcrow{Expected Results}{Login page displayed}
+  \tcrow{Output Specifications}{Session terminated successfully}
+\end{tctable}
+After signing out, an attempt to renew the session with the old refresh token was refused and the session cookie was removed from the browser. This confirms that signing out really ends the session on the server, and not only in the browser.
+
+\clearpage
+\subsection{Test Case TC-04 Change Password}\label{sec:tc04}
+Table~\ref{tab:tc04} presents the test case for validating the change password functionality of SmartHire. The purpose of this test is to verify that a signed-in user can replace the password after confirming the current one. Successful execution confirms that the new password is stored as a hash, that it is accepted at the next sign in, and that all the other sessions of the user are signed out.
+
+\begin{tctable}{TC-04 Change Password}{tab:tc04}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-04}
+  \tcrow{Test Case Description}{Validate Change Password Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Password update}
+  \tcrow{Roles and Responsibilities}{System updates the user's credentials}
+  \tcrow{Set Up Procedures}{Log in as Candidate}
+  \tcrow{Stop Procedures}{Log out from the system}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB}
+  \tcrow{Procedural Requirements}{User account exists}
+  \tcrow{Test Items and Features}{Profile Management Module}
+  \tcrow{Input Specifications}{Current and new password}
+  \tcrow{Procedural Steps}{Enter passwords and click Update password}
+  \tcrow{Expected Results}{Password updated successfully}
+  \tcrow{Output Specifications}{New password accepted for login}
+\end{tctable}
+When an incorrect current password was entered, the change was refused with the message ``Current password is incorrect'' and the old password remained valid. A new password that did not satisfy the password policy was also rejected, so a weak password can never replace a strong one.
+
+\clearpage
+\subsection{Test Case TC-05 Manage Profile}\label{sec:tc05}
+Table~\ref{tab:tc05} presents the test case for validating the profile management functionality of SmartHire. The purpose of this test is to verify that a candidate can view and update personal details, such as the name, the career level, the field of interest and the preferred interview language. Successful execution confirms that the changes are validated, saved in the database and shown the next time the profile is opened.
+
+\begin{tctable}{TC-05 Manage Profile}{tab:tc05}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-05}
+  \tcrow{Test Case Description}{Validate Profile Management Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Viewing and updating profile details}
+  \tcrow{Roles and Responsibilities}{Candidate edits own profile details}
+  \tcrow{Set Up Procedures}{Log in as Candidate}
+  \tcrow{Stop Procedures}{Return to the dashboard}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB}
+  \tcrow{Procedural Requirements}{User account exists}
+  \tcrow{Test Items and Features}{Profile Management Module}
+  \tcrow{Input Specifications}{Name, career level, field, language}
+  \tcrow{Procedural Steps}{Edit the fields and click Save changes}
+  \tcrow{Expected Results}{Profile updated successfully}
+  \tcrow{Output Specifications}{Updated details stored and displayed}
+\end{tctable}
+Invalid values, such as an unsupported interview language or a phone number containing invalid characters, were rejected with a validation error. Attempts to change the e-mail address or the role were also rejected, as only editable fields are accepted.
+
+\clearpage
+\subsection{Test Case TC-06 Upload Resume}\label{sec:tc06}
+Table~\ref{tab:tc06} presents the test case for validating the resume upload functionality of SmartHire. The purpose of this test is to verify that a candidate can upload a resume in PDF or DOCX format and that it becomes the active resume used for interviews. Successful execution confirms that the file is validated, stored securely and analysed automatically after the upload.
+
+\begin{tctable}{TC-06 Upload Resume}{tab:tc06}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-06}
+  \tcrow{Test Case Description}{Validate Resume Upload Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Uploading a PDF or DOCX resume}
+  \tcrow{Roles and Responsibilities}{System validates and stores the resume}
+  \tcrow{Set Up Procedures}{Log in as Candidate}
+  \tcrow{Stop Procedures}{Return to the resume page}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB}
+  \tcrow{Procedural Requirements}{Valid PDF or DOCX resume available}
+  \tcrow{Test Items and Features}{Resume Upload Module}
+  \tcrow{Input Specifications}{Resume file in PDF or DOCX format}
+  \tcrow{Procedural Steps}{Choose the file and click Upload resume}
+  \tcrow{Expected Results}{Resume uploaded and analysed}
+  \tcrow{Output Specifications}{Resume listed as the active resume}
+\end{tctable}
+Invalid files were also tested. A file with another extension, a file whose content did not match its extension, an empty file and a file above the size limit were all rejected with a clear message, and a file name containing path characters was sanitised. A user could not open or delete another user's resume.
+
+\clearpage
+\subsection{Test Case TC-07 Review Resume Analysis}\label{sec:tc07}
+Table~\ref{tab:tc07} presents the test case for validating the resume analysis functionality of SmartHire. The purpose of this test is to verify that the extracted profile, with the skills, education, experience, projects and domains of the candidate, is displayed and can be corrected. Successful execution confirms that the edited profile is saved and that the domains are recalculated from the updated skills.
+
+\begin{tctable}{TC-07 Review Resume Analysis}{tab:tc07}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-07}
+  \tcrow{Test Case Description}{Validate Resume Analysis Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Display and correction of the parsed profile}
+  \tcrow{Roles and Responsibilities}{Candidate reviews and edits the profile}
+  \tcrow{Set Up Procedures}{Upload a resume}
+  \tcrow{Stop Procedures}{Return to the resume page}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB, spaCy}
+  \tcrow{Procedural Requirements}{Analysed resume available}
+  \tcrow{Test Items and Features}{Resume Parsing and Analysis Module}
+  \tcrow{Input Specifications}{Edited skills and experience}
+  \tcrow{Procedural Steps}{Open View analysis, edit and save}
+  \tcrow{Expected Results}{Corrected profile saved}
+  \tcrow{Output Specifications}{Domains recalculated from the skills}
+\end{tctable}
+The analysis of the uploaded resume showed its skills, education and experience. Duplicate skills were merged on saving, and analysing the resume again kept the candidate's edits. A resume without readable text showed a clear message instead of an empty profile.
+
+\clearpage
+\subsection{Test Case TC-08 Configure Interview}\label{sec:tc08}
+Table~\ref{tab:tc08} presents the test case for validating the interview configuration functionality of SmartHire. The purpose of this test is to verify that a candidate can choose the interview type, the number of questions, the starting difficulty, the difficulty mode and the language before starting an interview. Successful execution confirms that a session is created with the chosen settings and that the first question is displayed.
+
+\begin{tctable}{TC-08 Configure Interview}{tab:tc08}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-08}
+  \tcrow{Test Case Description}{Validate Interview Configuration Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Creating a session with the chosen settings}
+  \tcrow{Roles and Responsibilities}{System creates the interview session}
+  \tcrow{Set Up Procedures}{Log in as Candidate}
+  \tcrow{Stop Procedures}{Leave the interview room}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB}
+  \tcrow{Procedural Requirements}{Analysed resume or field of interest set}
+  \tcrow{Test Items and Features}{Interview Engine Module}
+  \tcrow{Input Specifications}{Type, length, difficulty, mode, language}
+  \tcrow{Procedural Steps}{Select the settings and click Start interview}
+  \tcrow{Expected Results}{Interview session created}
+  \tcrow{Output Specifications}{First question displayed}
+\end{tctable}
+Invalid settings, such as a number of questions outside the allowed range, were rejected. A technical interview needed skills or a field of interest, and starting a new interview closed the unfinished one.
+
+\clearpage
+\subsection{Test Case TC-09 Take Interview}\label{sec:tc09}
+Table~\ref{tab:tc09} presents the test case for validating the personalised adaptive interview of SmartHire. The purpose of this test is to verify that the questions refer to the candidate's own skills and projects, that the difficulty changes with the quality of the answers, and that follow-up questions are asked when an answer is vague.
+
+\begin{tctable}{TC-09 Take Interview}{tab:tc09}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-09}
+  \tcrow{Test Case Description}{Validate Personalised Adaptive Interview}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Resume-based questions, difficulty, follow-ups}
+  \tcrow{Roles and Responsibilities}{LLM asks questions, system adapts difficulty}
+  \tcrow{Set Up Procedures}{Start an interview}
+  \tcrow{Stop Procedures}{End the interview}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB, kie.ai}
+  \tcrow{Procedural Requirements}{Active interview session}
+  \tcrow{Test Items and Features}{Interview Engine and LLM Modules}
+  \tcrow{Input Specifications}{Typed answers to each question}
+  \tcrow{Procedural Steps}{Read each question and submit an answer}
+  \tcrow{Expected Results}{Interview completed with all answers}
+  \tcrow{Output Specifications}{Answers and assessments stored}
+\end{tctable}
+In adaptive mode, two strong answers in a row raised the difficulty, while in fixed mode it stayed the same. When the LLM was unavailable or its output was unusable, the question bank was used and the interview completed. Interviews were also conducted in Urdu, and skipping a question or ending early worked as expected.
+
+\clearpage
+\subsection{Test Case TC-10 Answer by Voice}\label{sec:tc10}
+Table~\ref{tab:tc10} presents the test case for validating the voice answering functionality of SmartHire. The purpose of this test is to verify that questions are read aloud and that a spoken answer is recorded, transcribed and analysed. The transcript is shown for review before submission, and the pace, fillers, pauses and fluency score are calculated.
+
+\begin{tctable}{TC-10 Answer by Voice}{tab:tc10}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-10}
+  \tcrow{Test Case Description}{Validate Answer by Voice Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Recording, transcription and speech metrics}
+  \tcrow{Roles and Responsibilities}{System transcribes and analyses the answer}
+  \tcrow{Set Up Procedures}{Start an interview}
+  \tcrow{Stop Procedures}{End the interview}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, faster-whisper}
+  \tcrow{Procedural Requirements}{Microphone access allowed}
+  \tcrow{Test Items and Features}{Speech Recognition and Analysis Modules}
+  \tcrow{Input Specifications}{Spoken answer recorded in the browser}
+  \tcrow{Procedural Steps}{Click Speak, record, review, submit}
+  \tcrow{Expected Results}{Transcript shown for review}
+  \tcrow{Output Specifications}{Transcript and fluency metrics stored}
+\end{tctable}
+The real Whisper model transcribed recorded English speech correctly through the API. An answer could be re-recorded within the allowed takes, and only the submitted take was kept. Corrupt or empty recordings were rejected, and when speech recognition was unavailable the candidate was asked to type the answer instead.
+
+\clearpage
+\subsection{Test Case TC-11 View Interview History}\label{sec:tc11}
+Table~\ref{tab:tc11} presents the test case for validating the interview history functionality of SmartHire. The purpose of this test is to verify that a candidate can see all completed and unfinished interviews, newest first, and continue, open or delete any of them. Successful execution confirms that only the candidate's own interviews are listed and that a deleted interview is removed together with its recordings.
+
+\begin{tctable}{TC-11 View Interview History}{tab:tc11}
+  \tcrow{Test Stage}{Functional Testing}
+  \tcrow{Test Date}{\TestDate}
+  \tcrow{System Date}{\TestDate}
+  \tcrow{Tester}{\Testers}
+  \tcrow{Test Case Number}{TC-11}
+  \tcrow{Test Case Description}{Validate Interview History Functionality}
+  \tcrow{Result}{Pass}
+  \tcrow{Incident Number}{None}
+  \tcrow{Requirements to be Tested}{Listing, continuing, viewing, deleting}
+  \tcrow{Roles and Responsibilities}{System lists the candidate's interviews}
+  \tcrow{Set Up Procedures}{Log in as Candidate}
+  \tcrow{Stop Procedures}{Return to the dashboard}
+  \tcrow{Hardware}{Laptop}
+  \tcrow{Software}{React, FastAPI, MongoDB}
+  \tcrow{Procedural Requirements}{At least one interview exists}
+  \tcrow{Test Items and Features}{Interview History Module}
+  \tcrow{Input Specifications}{Selected interview}
+  \tcrow{Procedural Steps}{Open Interviews and select an interview}
+  \tcrow{Expected Results}{Interviews listed newest first}
+  \tcrow{Output Specifications}{Interview continued, opened or deleted}
+\end{tctable}
+An unfinished interview could be continued from the question where the candidate had stopped, and a completed interview showed its questions, answers and speech summary. Requests for another candidate's interview were refused, and deleting an interview also removed its recorded answers from storage.
+
+\section{Summary}
+This chapter presented the testing and validation of SmartHire using structured test cases. The results confirmed that the implemented functionalities operate correctly and that the interview continues even when an AI service is unavailable.

@@ -1,0 +1,344 @@
+\documentclass[12pt, oneside]{report}
+% Page layout copied from the approved reference report (A4, 1 inch left/right margins)
+\usepackage[a4paper, top=1.2in, bottom=1.25in, left=1in, right=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}    % Times New Roman look-alike, as in the reference report
+\usepackage{graphicx}
+\usepackage{titlesec}
+\usepackage{setspace}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{needspace}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage[titles]{tocloft}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, shapes.multipart, shapes.misc, fit, calc, backgrounds}
+\usepackage{pgf-umlsd}
+\usepackage{etoolbox}
+\AtBeginEnvironment{tikzpicture}{\setstretch{1}} % diagrams use single line spacing
+
+% ---------------- Body text: 12 pt, line spacing 1.5, no paragraph indentation ----------------
+\setstretch{1.5}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+\setlist{topsep=6.7pt, partopsep=0pt, parsep=0pt, itemsep=8.4pt}
+
+% ---------------- Captions: 12 pt, "Table 3.1: ...", tables captioned above, figures below ----------------
+\captionsetup{font=normalsize, labelfont=normalsize, labelsep=colon}
+\captionsetup[table]{position=above, skip=1pt}
+\captionsetup[figure]{position=below, skip=14pt}
+
+% ---------------- Group details (edit once; reused on all front pages) ----------------
+\newcommand{\ProjectTitle}{SmartHire: Intelligent AI Interview Simulator}
+\newcommand{\TitleLineA}{SMARTHIRE:}                         % italic first line of the title
+\newcommand{\TitleLineB}{INTELLIGENT AI INTERVIEW SIMULATOR} % second line of the title
+\newcommand{\StudentA}{Areeba Nasir}
+\newcommand{\StudentB}{Amra Arshad}
+\newcommand{\StudentC}{Imaan Saghir}
+\newcommand{\RollA}{RCF-50062}  % TODO: roll number of \StudentA
+\newcommand{\RollB}{RCF-50099}  % TODO: roll number of \StudentB
+\newcommand{\RollC}{RCF-50109}  % TODO: roll number of \StudentC
+\newcommand{\Supervisor}{Sobia Yousuf}
+\newcommand{\HeadSE}{Dr. Muzafar Khan}          % Head, Software Engineering
+\newcommand{\HeadPC}{Ms. Laraib Zainab}         % Head, Project Committee
+\newcommand{\DegreeName}{Software Engineering}
+\newcommand{\Campus}{RAWALPINDI}
+\newcommand{\SubmissionDate}{JUNE 2027}
+\newcommand{\ReportDate}{DD/MM/YYYY}
+\newcommand{\TurnitinDate}{DD-Month-YYYY HH:MM GMT+5}
+
+% ---------------- Headings ----------------
+% Numbered chapters print only their title ("Chapter 01: Introduction"), centred, 16 pt bold.
+% The chapter number and name in capitals are printed on the separator page before it (\chapterdivider).
+\titleformat{\chapter}[block]{\centering\bfseries\fontsize{16}{19}\selectfont}{}{0pt}{}
+\titlespacing*{\chapter}{0pt}{21.5pt}{21.5pt}
+% Unnumbered front-matter headings (ABSTRACT, CERTIFICATE, TABLE OF CONTENTS ...)
+\titleformat{name=\chapter, numberless}[block]{\centering\bfseries\fontsize{16}{19}\selectfont}{}{0pt}{}
+\titlespacing*{name=\chapter, numberless}{0pt}{51.5pt}{40pt}
+\titleformat{\section}{\normalfont\bfseries\fontsize{16}{19}\selectfont}{\thesection}{0.5em}{}
+\titlespacing*{\section}{0pt}{18pt}{11.8pt}
+\titleformat{\subsection}{\normalfont\bfseries\fontsize{14}{17}\selectfont}{\thesubsection}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{15.9pt}{7.8pt}
+\titleformat{\subsubsection}{\normalfont\bfseries\fontsize{12}{15}\selectfont}{\thesubsubsection}{0.5em}{}
+\titlespacing*{\subsubsection}{0pt}{12pt}{4pt}
+
+% Bold, unnumbered heading used above each diagram ("Class Diagram", "Activity Diagram" ...)
+\newcommand{\diagramheading}[1]{\par\addvspace{14pt}\needspace{4\baselineskip}\noindent\textbf{#1}\par\addvspace{4pt}}
+
+% Front-matter heading that starts at the top of the page (PLAGIARISM CERTIFICATE, ACKNOWLEDGMENT)
+\newcommand{\topheading}[1]{%
+  \clearpage
+  {\centering\bfseries\fontsize{16}{19}\selectfont #1\par}%
+  \vspace{22.9pt}}
+
+% Separator page before each chapter: "CHAPTER n" and the chapter name in capitals, centred, no page number
+\newcommand{\chapterdivider}[2]{%
+  \clearpage
+  \thispagestyle{empty}%
+  \vspace*{\fill}
+  \begin{center}
+    {\bfseries\fontsize{25}{30}\selectfont CHAPTER #1\par}
+    \vspace{14pt}
+    {\bfseries\fontsize{25}{30}\selectfont \MakeUppercase{#2}\par}
+  \end{center}
+  \vspace*{\fill}
+  \clearpage
+}
+
+% ---------------- Table of contents and lists ----------------
+\renewcommand{\contentsname}{TABLE OF CONTENTS}
+\renewcommand{\listfigurename}{LIST OF FIGURES}
+\renewcommand{\listtablename}{LIST OF TABLES}
+\renewcommand{\cftchapleader}{\bfseries\cftdotfill{1.7}}
+\renewcommand{\cftchappagefont}{\bfseries}
+\renewcommand{\cftchapfont}{\bfseries}
+\setlength{\cftfignumwidth}{2.6em}
+\setlength{\cfttabnumwidth}{2.6em}
+
+% ---------------- Requirement and use case tables ----------------
+\newsavebox{\reqbox}
+% \FR{label}{FR-ID}{Title}{Introductory paragraph}{Description}{Priority}{Rationale}{Fit criterion}
+% The whole block (heading, paragraph and table) is kept on one page, as in the reference report.
+\newcommand{\FR}[8]{%
+  \setbox\reqbox=\vbox{\hsize=\textwidth \linewidth=\textwidth
+    #4\par
+    \vspace{12pt}%
+    {\centering
+     \captionof{table}{#2 #3}\label{tab:#1}
+     \begin{tabular}{|>{\bfseries}p{4cm}|p{9.95cm}|}
+       \hline
+       Requirement ID & #2 \\ \hline
+       Title & #3 \\ \hline
+       Description and Priority & #5 Priority: #6. \\ \hline
+       Rationale & #7 \\ \hline
+       Fit Criterion & #8 \\ \hline
+     \end{tabular}\par}}%
+  \needspace{\dimexpr\ht\reqbox+\dp\reqbox+1.5\baselineskip\relax}%
+  \subsection{#2 #3}\label{sec:#1}
+  \unvbox\reqbox
+  \par\vspace{6pt}}
+
+% \UC{label}{UC-ID}{Name}{Introductory paragraph}{Primary actor}{Stakeholders and interests}
+%    {Pre-conditions}{Post-conditions}{Success guarantee}{Main success scenario}{Extensions}{Special requirements}
+% Every use case starts on a new page, as in the reference report.
+\newcommand{\UC}[9]{%
+  \def\ucLabel{#1}\def\ucID{#2}\def\ucName{#3}\def\ucIntro{#4}\def\ucActor{#5}%
+  \def\ucStake{#6}\def\ucPre{#7}\def\ucPost{#8}\def\ucSuccess{#9}\UCfinish}
+\newcommand{\UCfinish}[3]{%
+  \clearpage
+  \subsection{\ucID\ \ucName}\label{sec:\ucLabel}
+  \ucIntro\par
+  \vspace{10pt}%
+  \begin{longtable}{|>{\bfseries}p{4cm}|p{9.95cm}|}
+    \caption{\ucID\ \ucName}\label{tab:\ucLabel}\\
+    \hline
+    Use Case Name & \ucName \\ \hline
+    Scope & SmartHire System \\ \hline
+    Level & User Goal Level \\ \hline
+    Primary Actor & \ucActor \\ \hline
+    Stakeholders and Interests & \ucStake \\ \hline
+    Pre-conditions & \ucPre \\ \hline
+    Post-conditions & \ucPost \\ \hline
+    Success Guarantee & \ucSuccess \\ \hline
+    Main Success Scenario & #1 \\ \hline
+    Extensions & #2 \\ \hline
+    Special Requirements & #3 \\ \hline
+  \end{longtable}}
+
+% ---------------- TikZ helpers for the UML diagrams ----------------
+\tikzset{
+  usecase/.style={ellipse, draw, fill=white, minimum height=0.85cm, minimum width=3.4cm, align=center, font=\footnotesize, inner sep=1pt},
+  comp/.style={draw, fill=blue!5, rounded corners=1pt, align=center, font=\footnotesize, minimum height=0.8cm, inner sep=3pt},
+}
+% UML actor (stick figure): \actor{name}{position}{label}
+\newcommand{\actor}[3]{%
+  \begin{scope}[shift={#2}]
+    \draw[thick] (0,0.55) circle (0.17);
+    \draw[thick] (0,0.38) -- (0,-0.05);
+    \draw[thick] (-0.28,0.25) -- (0.28,0.25);
+    \draw[thick] (0,-0.05) -- (-0.22,-0.42);
+    \draw[thick] (0,-0.05) -- (0.22,-0.42);
+    \node[font=\footnotesize, align=center] (#1) at (0,0.1) {};
+    \node[font=\footnotesize, align=center, below] at (0,-0.45) {#3};
+  \end{scope}}
+% Thin frame around a diagram, as in the reference report: \framedfig{width}{content}
+\newcommand{\framedfig}[2]{{\setlength{\fboxsep}{8pt}\fbox{\resizebox{\dimexpr#1-16.8pt\relax}{!}{#2}}}}
+
+\usepackage[hidelinks]{hyperref} % links stay clickable, no coloured boxes; keep last
+
+\begin{document}
+
+% ========================= Title pages (three variants, as in the reference report) =========================
+\newcommand{\TitleBlock}{%
+  {\fontsize{20}{21.7}\selectfont\bfseries\itshape \TitleLineA\par}
+  {\fontsize{20}{21.7}\selectfont\bfseries \TitleLineB\par}
+  \vspace{56pt}
+  \includegraphics[width=135pt]{graphics/NUMLLogo.png}\par}
+\newcommand{\UniversityBlock}{%
+  {\fontsize{16}{21.7}\selectfont\bfseries NATIONAL UNIVERSITY OF MODERN LANGUAGES\par
+   \Campus\par}
+  {\fontsize{14}{21.7}\selectfont\bfseries \SubmissionDate\par}}
+\newcommand{\NamesWithRolls}{%
+  {\fontsize{16}{21.7}\selectfont\bfseries \StudentA\par}
+  {\fontsize{12}{21.7}\selectfont \RollA\par}
+  {\fontsize{16}{21.7}\selectfont\bfseries \StudentB\par}
+  {\fontsize{12}{21.7}\selectfont \RollB\par}
+  {\fontsize{16}{21.7}\selectfont\bfseries \StudentC\par}
+  {\fontsize{12}{21.7}\selectfont \RollC\par}
+  \vspace{14.3pt}
+  {\fontsize{16}{21.7}\selectfont\itshape Supervised by\par}
+  {\fontsize{16}{21.7}\selectfont\bfseries \Supervisor\par}}
+
+\begin{titlepage}
+  \setstretch{1}
+  % ---- Title page 1: names only, degree programme ----
+  \begin{center}
+    \TitleBlock
+    \vspace{58.4pt}
+    {\fontsize{16}{21.7}\selectfont\bfseries \StudentA\par \StudentB\par \StudentC\par}
+    \vspace{63.7pt}
+    {\fontsize{19}{21.7}\selectfont\bfseries BS \MakeUppercase{\DegreeName}\par}
+    \vspace{76pt}
+    \UniversityBlock
+  \end{center}
+  \newpage\thispagestyle{empty}
+  % ---- Title page 2: names with roll numbers and supervisor ----
+  \begin{center}
+    \TitleBlock
+    \vspace{58.4pt}
+    \NamesWithRolls
+    \vspace{76pt}
+    \UniversityBlock
+  \end{center}
+  \newpage\thispagestyle{empty}
+  % ---- Title page 3: as page 2, plus the statement of submission ----
+  \begin{center}
+    \TitleBlock
+    \vspace{58.4pt}
+    \NamesWithRolls
+    \vspace{28.5pt}
+    {\fontsize{16}{21.7}\selectfont\itshape Submitted for the fulfillment of BS \DegreeName\ degree to the\\ Faculty of Engineering \& Computing\par}
+    \vspace{50.5pt}
+    \UniversityBlock
+  \end{center}
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+% ========================= Abstract =========================
+\chapter*{ABSTRACT}
+Interview performance decides access to jobs, internships and admissions, yet many capable students perform poorly in interviews because of nervousness, limited practice and the absence of meaningful feedback. Existing preparation tools mostly offer fixed question lists, do not adapt to the candidate's background, do not analyse how an answer is delivered, and rarely support Urdu. To address these issues, this project presents \emph{SmartHire: Intelligent AI Interview Simulator}, a web-based platform that acts as a virtual interviewer. The system reads the candidate's resume, generates personalised HR, technical and behavioural questions with a large language model, adapts their difficulty to the quality of each answer, reads the questions aloud and listens to spoken answers. Answers are transcribed locally with Whisper and analysed for filler words, pace and pauses, while the webcam is used, with consent, to measure eye contact, facial emotions and an estimate of stress without storing any video. The proposed system is developed using React for the frontend, Python FastAPI for the backend and MongoDB for data management. The measured signals are combined into a confidence score and a feedback report, and an admin panel manages users and the question bank. Evaluation showed that the resume parser reached a macro F1 score of 100\% on 50 resumes, 85\% of technical questions were personalised to the candidate, and speech recognition achieved a word error rate of 7.2\% on a CPU-only laptop. Overall, SmartHire provides students with an accessible, bilingual and low-cost way to rehearse interviews and to receive specific, actionable feedback.
+
+% ========================= Certificate =========================
+\chapter*{CERTIFICATE}
+{\raggedleft\textbf{Dated:} \underline{\hspace{2.4cm}}\par}
+\vspace{-3.7pt}
+{\centering\fontsize{14}{17}\selectfont\bfseries Final Approval\par}
+\vspace{55.6pt}
+It is certified that project report titled \textbf{\textit{`\ProjectTitle'}} submitted by \textbf{\StudentA, \StudentB\ and \StudentC} for the fulfillment of the requirement of \textbf{\textit{``Bachelors Degree in \DegreeName''}} is approved.
+
+\vspace{38pt}
+{\centering\fontsize{14}{17}\selectfont\bfseries COMMITTEE\par}
+\vspace{42pt}
+\HeadSE\\
+Head Software Engineering \hfill Signature: \underline{\hspace{2.6cm}}
+
+\vspace{21.7pt}
+\HeadPC\\
+Head Project Committee \hfill Signature: \underline{\hspace{2.6cm}}
+
+\vspace{21.7pt}
+\Supervisor\\
+Supervisor \hfill Signature: \underline{\hspace{2.6cm}}
+
+% ========================= Declaration =========================
+\chapter*{DECLARATION}
+We hereby declare that our dissertation is entirely our work and original. We understand that in case of discovery of any PLAGIARISM, our group will be assigned an F (FAIL) grade and our Bachelor's degree may be withdrawn.
+
+\vspace{28.4pt}
+\textbf{Group Members} \hfill \textbf{Signature}
+
+\vspace{21.7pt}
+\StudentA\ (\RollA) \hfill \underline{\hspace{5cm}}
+
+\vspace{19.8pt}
+\StudentB\ (\RollB) \hfill \underline{\hspace{5cm}}
+
+\vspace{19.8pt}
+\StudentC\ (\RollC) \hfill \underline{\hspace{5cm}}
+
+% ========================= Plagiarism certificate =========================
+\topheading{PLAGIARISM CERTIFICATE}
+This is to certify that the project entitled \textbf{``\ProjectTitle''}, which is being submitted herewith for the award of the \textbf{``Degree of Bachelors''} in \textbf{``\DegreeName''}. This is the result of the original work by \textbf{\StudentA, \StudentB\ and \StudentC} under \textbf{\Supervisor}'s supervision and guidance. The work embodied in this project has not been done earlier for the basis of the award of any degree or compatible certificate or similar title of this for any other diploma/examining body or university to the best of the supervisor's knowledge and belief.
+
+\vspace{15pt}
+\textbf{Turnitin Originality Report}\\
+Processed on \TurnitinDate\\
+ID: XXXXXXXXXXXXX\\
+Word Count: XXXXX
+
+\vspace{31.7pt}
+Similarity Index: \textbf{X\%}\\
+Similarity by Source:\\
+Internet Sources: \textbf{X\%}\\
+Publications: \textbf{X\%}\\
+Student Papers: \textbf{X\%}
+
+\vspace{51.8pt}
+\hfill\underline{\hspace{4cm}}\\
+\textbf{Date:} \ReportDate \hfill \textbf{\Supervisor}
+
+% ========================= Acknowledgment =========================
+\topheading{ACKNOWLEDGMENT}
+\vspace{42.8pt}
+We are grateful to Allah Almighty for giving us the strength, knowledge and perseverance needed to complete this project, and for enabling us to overcome the challenges we faced throughout this journey.
+
+\vspace{21.7pt}
+We would like to thank our supervisor, \textbf{\Supervisor}, for the guidance, assistance and continuous support provided during the planning and development of our project, \emph{``\ProjectTitle''}. The supervisor's technical insight, honest feedback and encouragement helped us improve our skills and the quality of our work, and taught us how software is developed in practice.
+
+\vspace{21.7pt}
+We are also thankful to the faculty of the Department of Software Engineering for the knowledge they shared with us during our degree, and to our families and friends for their patience, encouragement and support, and to the students who volunteered to test the system and share their opinions.
+
+% ========================= Contents and lists =========================
+\tableofcontents
+\listoffigures
+\listoftables
+
+% ========================= Chapters =========================
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\chapterdivider{1}{Introduction}
+\input{Chapters/chapter1}
+
+\chapterdivider{2}{Background and Existing Work}
+\input{Chapters/chapter2}
+
+\chapterdivider{3}{Requirements Specification}
+\input{Chapters/chapter3}
+
+\chapterdivider{4}{System Modeling}
+\input{Chapters/chapter4}
+
+% ========================= References =========================
+\clearpage
+\renewcommand{\bibname}{References}
+\titlespacing*{name=\chapter, numberless}{0pt}{-6pt}{20pt}
+\addtocontents{toc}{\protect\renewcommand{\protect\cftchapleader}{\protect\hfill}}
+\addtocontents{toc}{\protect\addvspace{4pt}}
+\addcontentsline{toc}{chapter}{References}
+\bibliographystyle{IEEEtran}
+\bibliography{Chapters/references}
+
+\end{document}

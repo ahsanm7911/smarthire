@@ -1,0 +1,659 @@
+\chapter{System Modelling}
+
+\section{Introduction}
+\noindent This chapter models the design of SmartHire. Section~\ref{sec:system-design} presents the overall architecture. Section~\ref{sec:design-approach} explains the design approach. Section~\ref{sec:interface-design} shows the user interface. Section~\ref{sec:4plus1} describes the architecture using the 4+1 view model \cite{kruchten1995view}: the logical view (class diagrams), the process view (activity, state and sequence diagrams), the development view (component diagram), the physical view (deployment diagram) and the scenario view (the use cases of Chapter~3). Section~\ref{sec:erd} presents the entity relationship diagram of the database.
+
+\section{System Design}
+\label{sec:system-design}
+\noindent SmartHire follows a \textbf{layered client--server architecture} (Figure~\ref{fig:architecture}). The client is a React single page application that runs entirely in the browser. Besides rendering the interface, it performs two real time tasks locally: recording audio and tracking the face with MediaPipe, so that only small, derived data (audio files, numeric metrics and tiny face crops) travel to the server. The server is a FastAPI application organised in four layers:
+
+\begin{enumerate}
+    \item \textbf{API layer:} versioned REST routers (\texttt{auth}, \texttt{users}, \texttt{resumes}, \texttt{interviews}, and \texttt{admin}) together with cross-cutting middleware: JWT authentication and role checks, rate limiting, CORS and security headers. Request and response bodies are validated with Pydantic models.
+    \item \textbf{Business layer:} the services that implement the modules: authentication and user services, the resume service and parser, the interview engine with its difficulty controller and question bank, the speech service with speech metrics, the vision service with facial metrics, and the confidence scoring engine, report generator and admin services.
+    \item \textbf{Provider layer:} thin adapters behind interfaces for every external or heavy dependency: the LLM client (kie.ai), the transcriber (faster-whisper), the TTS client (ElevenLabs), the emotion model (DeepFace) and the storage backend (local disk or S3). Each interface also has an offline \emph{fake} implementation used in tests.
+    \item \textbf{Data layer:} MongoDB for structured data and the storage backend for binary files.
+\end{enumerate}
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners=2pt, fill=white, font=\footnotesize, align=center, minimum height=0.75cm, inner sep=3pt},
+        layer/.style={draw, rounded corners=4pt, inner sep=6pt},
+        lab/.style={font=\footnotesize\bfseries, anchor=north west},
+        >=Stealth]
+        % client
+        \node[box, minimum width=2.6cm] (pages) at (0,0) {Pages\\(React Router)};
+        \node[box, minimum width=2.6cm, right=0.3cm of pages] (auth) {Auth context\\(token in memory)};
+        \node[box, minimum width=2.6cm, right=0.3cm of auth] (spk) {Speech module\\(TTS, recorder)};
+        \node[box, minimum width=2.6cm, right=0.3cm of spk] (vis) {Vision module\\(MediaPipe WASM)};
+        \node[box, minimum width=2.6cm, right=0.3cm of vis] (axios) {API client\\(Axios, refresh)};
+        \begin{scope}[on background layer]
+            \node[layer, fill=blue!6, fit=(pages)(axios), label={[lab]north west:Presentation layer: React SPA in the browser}, inner ysep=12pt] (client) {};
+        \end{scope}
+        % API layer
+        \node[box, minimum width=2.0cm] (r1) at (0,-2.6) {/auth};
+        \node[box, minimum width=2.0cm, right=0.25cm of r1] (r2) {/users};
+        \node[box, minimum width=2.0cm, right=0.25cm of r2] (r3) {/resumes};
+        \node[box, minimum width=2.4cm, right=0.25cm of r3] (r4) {/interviews};
+        \node[box, minimum width=2.0cm, right=0.25cm of r4] (r5) {/admin};
+        \node[box, minimum width=3.2cm, right=0.25cm of r5] (mw) {JWT \& roles, rate limit,\\CORS, security headers};
+        \begin{scope}[on background layer]
+            \node[layer, fill=green!6, fit=(r1)(mw), label={[lab]north west:API layer: FastAPI routers and middleware (/api/v1)}, inner ysep=12pt] (api) {};
+        \end{scope}
+        % business layer
+        \node[box, minimum width=2.4cm] (s1) at (0,-5.2) {Auth \& user\\services};
+        \node[box, minimum width=2.4cm, right=0.25cm of s1] (s2) {Resume service\\\& parser};
+        \node[box, minimum width=2.6cm, right=0.25cm of s2] (s3) {Interview engine\\difficulty, bank};
+        \node[box, minimum width=2.4cm, right=0.25cm of s3] (s4) {Speech service\\\& metrics};
+        \node[box, minimum width=2.4cm, right=0.25cm of s4] (s5) {Vision service\\\& metrics};
+        \node[box, minimum width=2.0cm, right=0.25cm of s5] (s6) {Scoring,\\reports};
+        \begin{scope}[on background layer]
+            \node[layer, fill=orange!8, fit=(s1)(s6), label={[lab]north west:Business layer: services}, inner ysep=12pt] (bus) {};
+        \end{scope}
+        % provider layer
+        \node[box, minimum width=2.6cm] (p1) at (0.8,-7.8) {LLMClient\\(kie.ai, fake)};
+        \node[box, minimum width=2.6cm, right=0.35cm of p1] (p2) {Transcriber\\(Whisper, fake)};
+        \node[box, minimum width=2.6cm, right=0.35cm of p2] (p3) {TTS\\(ElevenLabs)};
+        \node[box, minimum width=2.6cm, right=0.35cm of p3] (p4) {EmotionModel\\(DeepFace, fake)};
+        \node[box, minimum width=2.6cm, right=0.35cm of p4] (p5) {StorageBackend\\(local, S3)};
+        \begin{scope}[on background layer]
+            \node[layer, fill=purple!6, fit=(p1)(p5), label={[lab]north west:Provider layer: interfaces and adapters}, inner ysep=12pt] (prov) {};
+        \end{scope}
+        % data and external
+        \node[box, fill=red!8, minimum width=2.6cm, below=1.1cm of p1] (kie) {kie.ai\\LLM API};
+        \node[box, fill=red!8, minimum width=2.6cm, below=1.1cm of p3] (el) {ElevenLabs\\TTS API};
+        \node[box, fill=gray!10, minimum width=2.6cm, below=1.1cm of p5] (fs) {File storage\\(disk / Amazon S3)};
+        \node[box, fill=gray!10, minimum width=2.6cm, below=1.1cm of p4] (db) {MongoDB\\(Atlas / local)};
+        % arrows
+        \draw[<->, thick] (client.south) -- node[right, font=\scriptsize] {HTTPS / JSON, multipart audio, vision windows} (api.north);
+        \draw[->, thick] (api.south) -- (bus.north);
+        \draw[->, thick] (bus.south) -- (bus.south |- prov.north);
+        \draw[->] (p1) -- (kie); \draw[->] (p3) -- (el); \draw[->] (p5) -- (fs);
+        \draw[->, thick] (bus.east) -- ++(0.5,0) |- node[right, pos=0.25, font=\scriptsize, align=left] {PyMongo} ($(db.south)+(0,-0.4)$) -- (db.south);
+    \end{tikzpicture}}
+    \caption{Layered architecture of SmartHire}
+    \label{fig:architecture}
+\end{figure}
+
+\noindent The main design decisions are:
+\begin{itemize}
+    \item \textbf{Hybrid computer vision.} Face landmarking runs in the browser at video frame rate, while emotion classification, which needs a TensorFlow model, runs on the server on a few crops every two seconds. This keeps server load low, avoids streaming video and protects privacy.
+    \item \textbf{Local speech recognition.} faster-whisper runs on the server rather than through a paid API: there is no per-minute cost, the audio never leaves the platform, and the same code picks the \emph{small} model on CPU or \emph{large-v3-turbo} on a GPU automatically.
+    \item \textbf{LLM with a deterministic safety net.} The LLM writes and assesses questions, but the rules of the interview (category layout, difficulty changes, when to ask a follow-up, the limit of three follow-ups) are enforced in code, and the question bank replaces the LLM when it fails.
+    \item \textbf{Provider interfaces.} Every external dependency sits behind an interface, which makes the system testable offline and allows swapping providers through configuration.
+    \item \textbf{Stateless API.} The server keeps no session state in memory; interview state is stored in MongoDB after every answer, so the back end can be restarted or scaled without losing interviews.
+\end{itemize}
+
+\section{Design Approach}
+\label{sec:design-approach}
+\noindent SmartHire was designed \textbf{top-down} and built \textbf{bottom-up}. The design started from the complete system and decomposed it into eight modules with defined inputs, outputs and interactions (Chapter~1), then into the layers above and finally into services, provider interfaces and data collections. This made the responsibilities and interfaces of each module clear before any code was written, for example that Module~4 hands per-answer speech metrics and a session \texttt{speech\_summary} to Module~6.
+
+The implementation then proceeded bottom-up within each increment: data models and provider adapters first, then the services with unit tests, then the API endpoints with integration tests, and finally the user interface. Each AI component was evaluated on its own before it was integrated (the resume parser on 50 resumes, the question generator on synthetic profiles, Whisper on FLEURS clips, and the vision server on latency and throughput). Because the design is object based and modular, with each service depending only on interfaces, the design is also \textbf{object oriented} in its decomposition into cohesive classes such as \texttt{DifficultyState}, \texttt{WhisperTranscriber} and \texttt{DeepFaceEmotion}.
+
+\section{Interface Design}
+\label{sec:interface-design}
+\noindent The user interface was designed for clarity and calm: a light theme, one primary action per page, cards that group related information, and plain language. It is responsive and built with Tailwind CSS. The navigation bar gives access to the Dashboard, Resume and Interviews pages, and an account menu leads to Profile \& settings and Log out. Urdu text is rendered right to left in Urdu script.
+
+\subsection{High Fidelity Prototype}
+\noindent The following screenshots are taken from the working system, using sample data.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth, trim=280 0 280 0, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_landing.jpg}
+    \caption{Landing page}
+    \label{fig:ui-landing}
+\end{figure}
+
+\noindent The \textbf{landing page} (Figure~\ref{fig:ui-landing}) introduces SmartHire's features and leads to registration or login. The \textbf{registration} and \textbf{login} pages (Figure~\ref{fig:ui-auth}) use short forms with inline validation; the password policy is shown under the password field.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth, trim=290 120 290 30, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_register.jpg}\hfill
+    \includegraphics[width=0.48\textwidth, trim=290 120 290 30, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_login.jpg}
+    \caption{Registration (left) and login (right) pages}
+    \label{fig:ui-auth}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth, trim=280 120 280 0, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_dashboard.jpg}
+    \caption{Candidate dashboard}
+    \label{fig:ui-dashboard}
+\end{figure}
+
+\noindent The \textbf{dashboard} (Figure~\ref{fig:ui-dashboard}) greets the candidate, offers to continue an unfinished interview, summarises the active resume with its detected domains and skills, and shows the profile. The \textbf{profile page} (Figure~\ref{fig:ui-profile}) edits personal details, field of interest, experience level and interview language, and allows the password to be changed.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.75\textwidth, trim=470 0 470 60, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_profile.jpg}
+    \caption{Profile and settings page}
+    \label{fig:ui-profile}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth, trim=430 320 430 60, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_resume.jpg}
+    \caption{Resume upload and management page}
+    \label{fig:ui-resume}
+\end{figure}
+
+\noindent On the \textbf{resume page} (Figure~\ref{fig:ui-resume}) the candidate drags and drops a PDF or DOCX file; uploaded resumes are listed with their status and can be analysed, downloaded or deleted. The \textbf{resume analysis page} (Figure~\ref{fig:ui-resume-analysis}) shows the extracted profile: contact details, summary, total experience, detected domains and skills grouped by category, followed by education, experience, projects and certifications. Every field can be corrected, and skills can be added or removed.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth, trim=370 0 370 60, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_resume_analysis.jpg}
+    \caption{Resume analysis page}
+    \label{fig:ui-resume-analysis}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.85\textwidth, trim=430 0 430 60, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_interview_setup.jpg}
+    \caption{Interview setup page}
+    \label{fig:ui-setup}
+\end{figure}
+
+\noindent The \textbf{interview setup page} (Figure~\ref{fig:ui-setup}) lets the candidate choose the interview type, difficulty, number of questions and language, opt in to facial analysis, and check the speaker, microphone and camera (including the eye contact calibration). The \textbf{interview room} (Figure~\ref{fig:ui-room}) shows one question at a time with its category and difficulty, a progress bar, read-aloud controls and the \emph{Speak}/\emph{Type} toggle. In voice mode the candidate records the answer, reviews the transcript and submits it; when facial analysis is on, a small self view with gentle nudges appears beside the question.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth, trim=430 230 430 60, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_interview_room.jpg}
+    \caption{Interview room during a voice interview}
+    \label{fig:ui-room}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth, trim=430 0 430 60, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_interview_result.jpg}
+    \caption{Completed interview with questions, answers and assessments}
+    \label{fig:ui-result}
+\end{figure}
+
+\noindent After the interview, the \textbf{interview results page} (Figure~\ref{fig:ui-result}) lists every question with the candidate's answer and the answer depth signal; voice answers additionally show the transcript, speech metrics and playback, and camera interviews show eye contact, stress estimate, main expression and an emotion bar, plus session summaries. The page also presents the confidence scores and the feedback report of the session. The \textbf{interviews page} (Figure~\ref{fig:ui-interviews}) lists past and unfinished interviews, from which the candidate can continue, view or delete them.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth, trim=430 380 430 60, clip, height=0.36\textheight, keepaspectratio]{graphics/ui_interviews.jpg}
+    \caption{Interview history page}
+    \label{fig:ui-interviews}
+\end{figure}
+
+\FloatBarrier
+\section{4+1 View Model of Architecture}
+\label{sec:4plus1}
+\noindent The 4+1 view model describes a software architecture from the viewpoints of different stakeholders \cite{kruchten1995view}. The \emph{logical view} shows the key abstractions for end-user functionality; the \emph{process view} shows run-time behaviour and interactions; the \emph{development view} shows the organisation of the software into components; the \emph{physical view} maps software onto hardware; and the \emph{scenarios} (the ``+1'') tie the views together. For SmartHire, the scenarios are the use cases of Section~\ref{sec:uc}, which were used to derive and validate the other four views.
+
+\subsection{Logical View}
+\noindent Figure~\ref{fig:class-domain} shows the domain class diagram. A \texttt{User} owns resumes, refresh tokens and interviews. Each \texttt{Resume} has a parsed \texttt{CandidateProfile}, which personalises interviews. An \texttt{Interview} is configured by an \texttt{InterviewConfig}, keeps a \texttt{DifficultyState}, and is composed of ordered \texttt{Question}s, each with at most one \texttt{Answer}. Voice answers are linked to a \texttt{SpeechTake} holding the transcript and speech metrics, and camera interviews accumulate \texttt{VisionWindow}s per question. After the interview, a \texttt{ConfidenceScore} is computed and summarised in a \texttt{FeedbackReport}.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        cls/.style={rectangle split, rectangle split parts=3, draw, fill=yellow!8, font=\scriptsize, text width=4.1cm, align=left, inner sep=2.5pt, anchor=north},
+        mult/.style={font=\scriptsize, inner sep=1pt},
+        comp/.style={-{Diamond[fill=black, length=7pt, width=5pt]}},
+        agg/.style={-{Diamond[open, length=7pt, width=5pt]}},
+        >=Stealth]
+        \node[cls] (rt) at (-5.6,0) {\centering\textbf{RefreshToken}
+            \nodepart{second} token\_hash: str\\ user\_id: ObjectId\\ revoked: bool\\ created\_at, expires\_at: datetime
+            \nodepart{third} rotate(): IssuedTokens\\ revoke(): void};
+        \node[cls] (user) at (0,0) {\centering\textbf{User}
+            \nodepart{second} id: ObjectId\\ email: str \{unique\}\\ password\_hash: str\\ full\_name: str\\ role: candidate $|$ admin\\ phone, field\_of\_interest: str\\ experience\_level: str\\ preferred\_language: en $|$ ur
+            \nodepart{third} register(), authenticate()\\ update\_profile(), change\_password()};
+        \node[cls] (res) at (5.6,0) {\centering\textbf{Resume}
+            \nodepart{second} id: ObjectId\\ original\_filename: str\\ storage\_key: str\\ content\_type: str; size: int\\ is\_active: bool\\ parse\_status: str
+            \nodepart{third} analyse(), reparse()\\ update\_profile(), delete()};
+        \node[cls] (cfg) at (-5.6,-4.6) {\centering\textbf{InterviewConfig}
+            \nodepart{second} type: hr$|$technical$|$behavioural$|$mixed\\ difficulty\_mode: adaptive $|$ fixed\\ start\_difficulty: easy$|$medium$|$hard\\ num\_questions: int [3..15]\\ language: en $|$ ur\\ camera: bool
+            \nodepart{third} \textit{(value object)}};
+        \node[cls] (iv) at (0,-4.6) {\centering\textbf{Interview}
+            \nodepart{second} id: ObjectId\\ status: active$|$completed$|$abandoned\\ slots: list; current\_slot: int\\ follow\_ups: int\\ llm\_usage: dict\\ speech\_summary, vision\_summary\\ created\_at, completed\_at
+            \nodepart{third} start\_session(), submit\_answer()\\ end\_session(), delete()};
+        \node[cls] (cp) at (5.6,-4.6) {\centering\textbf{CandidateProfile}
+            \nodepart{second} name, email, phone, location\\ summary: str\\ skills: list[Skill]\\ education, experience: list\\ projects, certifications: list\\ languages, domains: list\\ experience\_months: int
+            \nodepart{third} parse\_resume(data, ext)\\ brief(): dict};
+        \node[cls] (ds) at (-5.6,-9.6) {\centering\textbf{DifficultyState}
+            \nodepart{second} level: 0..2\\ streak: int\\ adaptive: bool
+            \nodepart{third} update(quality): easier$|$same$|$harder};
+        \node[cls] (q) at (0,-9.6) {\centering\textbf{Question}
+            \nodepart{second} idx: int; text: str\\ category: hr$|$technical$|$behavioural\\ domain: str; difficulty: str\\ is\_follow\_up: bool\\ source: llm $|$ bank\\ assessment: \{quality 1..5, note\}
+            \nodepart{third} };
+        \node[cls] (cs) at (5.6,-9.6) {\centering\textbf{ConfidenceScore}
+            \nodepart{second} communication: 0..100\\ technical: 0..100\\ behavioural: 0..100\\ overall: 0..100\\ per\_question: list
+            \nodepart{third} compute(interview)};
+        \node[cls] (st) at (-5.6,-14.0) {\centering\textbf{SpeechTake}
+            \nodepart{second} interview\_id; question\_idx\\ audio\_key: str\\ transcript: str\\ words: list (timestamps)\\ duration\_s: float\\ metrics: SpeechMetrics
+            \nodepart{third} analyse(words, language)};
+        \node[cls] (ans) at (0,-14.0) {\centering\textbf{Answer}
+            \nodepart{second} text: str; skipped: bool\\ mode: text $|$ voice\\ response\_seconds: int\\ speech\_take\_id\\ edited: bool
+            \nodepart{third} };
+        \node[cls] (fr) at (5.6,-14.0) {\centering\textbf{FeedbackReport}
+            \nodepart{second} strengths, weaknesses: list\\ improvement\_plan: str\\ language: en $|$ ur\\ generated\_at: datetime
+            \nodepart{third} generate(), export\_pdf()};
+        \node[cls] (vw) at (0,-18.0) {\centering\textbf{VisionWindow}
+            \nodepart{second} interview\_id; question\_idx\\ frames, face\_frames, eye\_contact\_frames\\ blinks; head\_motion; tension\\ emotions: 7 probabilities
+            \nodepart{third} question\_metrics(), stress\_estimate()};
+        % relations
+        \draw[comp] (rt.east |- 0,-0.9) -- node[mult, above, pos=0.15] {0..*} node[mult, above, pos=0.85] {1} (user.west |- 0,-0.9);
+        \draw[comp] (res.west |- 0,-0.9) -- node[mult, above, pos=0.15] {0..*} node[mult, above, pos=0.85] {1} (user.east |- 0,-0.9);
+        \draw[comp] (iv.north) -- node[mult, right, pos=0.3] {0..*} node[mult, right, pos=0.85] {1} (user.south);
+        \draw[comp] (cp.north) -- node[mult, right, pos=0.15] {0..1} node[mult, right, pos=0.85] {1} (res.south);
+        \draw[comp] (cfg.east |- 0,-5.6) -- node[mult, above, pos=0.15] {1} node[mult, above, pos=0.85] {1} (iv.west |- 0,-5.6);
+        \draw[dashed, <-] (iv.east |- 0,-5.6) -- node[font=\scriptsize, below, pos=0.5] {personalises} (cp.west |- 0,-5.6);
+        \draw[comp] (ds.east) -- ++(0.9,0) node[mult, above, pos=0.3] {1} |- ($(iv.south west)+(0,0.4)$) node[mult, above left] {1};
+        \draw[comp] (q.north) -- node[mult, right, pos=0.15] {1..*} node[mult, right, pos=0.85] {1} (iv.south);
+        \draw[comp] (cs.west) -- ++(-0.8,0) node[mult, above, pos=0.4] {0..1} |- ($(iv.south east)+(0,0.4)$) node[mult, above right] {1};
+        \draw[comp] (ans.north) -- node[mult, right, pos=0.15] {0..1} node[mult, right, pos=0.85] {1} (q.south);
+        \draw[->] (ans.west) -- node[font=\scriptsize, above] {uses} node[mult, below, pos=0.85] {0..1} (st.east);
+        \draw[comp] (vw.east) -- ++(0.4,0) node[mult, above, pos=0.5] {0..*} |- ($(q.south east)+(0,0.3)$) node[mult, above right] {1};
+        \draw[comp] (fr.north) -- node[mult, right, pos=0.15] {1} node[mult, right, pos=0.85] {1} (cs.south);
+    \end{tikzpicture}}
+    \caption{Domain class diagram of SmartHire}
+    \label{fig:class-domain}
+\end{figure}
+
+\noindent Figure~\ref{fig:class-services} shows the main service classes and the provider interfaces they depend on. The \texttt{InterviewEngine} uses an \texttt{LLMClient} and the \texttt{QuestionBank}; the \texttt{SpeechService} uses a \texttt{Transcriber} and the \texttt{StorageBackend}; the \texttt{VisionService} uses an \texttt{EmotionModel}. Each interface has a production implementation and an offline fake, selected by configuration.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        cls/.style={rectangle split, rectangle split parts=2, draw, fill=yellow!8, font=\footnotesize, text width=5.4cm, align=left, inner sep=2.5pt},
+        itf/.style={rectangle split, rectangle split parts=2, draw, fill=cyan!8, font=\footnotesize, text width=4.6cm, align=left, inner sep=2.5pt},
+        impl/.style={draw, fill=white, font=\footnotesize, align=center, minimum width=3.0cm, minimum height=0.6cm},
+        real/.style={dashed, -{Triangle[open, length=7pt, width=7pt]}},
+        dep/.style={dashed, ->},
+        >=Stealth]
+        % services (left column)
+        \node[cls] (as) at (0,0) {\centering\textbf{AuthService}
+            \nodepart{second} register\_user(), authenticate()\\ issue\_tokens(), rotate\_refresh\_token()\\ revoke\_all\_for\_user()};
+        \node[cls] (rs) [below=0.6cm of as] {\centering\textbf{ResumeService}
+            \nodepart{second} validate\_resume(), save\_resume()\\ analyse\_resume(), update\_profile()\\ get\_candidate\_profile()};
+        \node[cls] (eng) [below=1.9cm of rs] {\centering\textbf{InterviewEngine}
+            \nodepart{second} start\_session(user, config)\\ submit\_answer(session, idx, text)\\ end\_session(session)};
+        \node[cls] (sp) [below=2.9cm of eng] {\centering\textbf{SpeechService}
+            \nodepart{second} create\_take(user, session, idx, audio)\\ speech\_for\_answer(session, idx, take)\\ answer\_audio(session, idx)};
+        \node[cls] (vs) [below=1.0cm of sp] {\centering\textbf{VisionService}
+            \nodepart{second} add\_window(user, session, idx, w)\\ question\_vision(session, idx)\\ delete\_interview\_windows(session)};
+        % dependencies (middle column)
+        \node[itf] (stg) at (rs -| 7.2,0) {\centering$\ll$interface$\gg$\\\textbf{StorageBackend}
+            \nodepart{second} save(), open(), delete(), exists()};
+        \node[cls, text width=4.6cm] (bank) at (eng -| 7.2,0) {\centering\textbf{QuestionBank}
+            \nodepart{second} seed(), pick(slots, language)\\ save\_generated(items)};
+        \node[cls, text width=4.6cm] (dsx) [above=0.3cm of bank] {\centering\textbf{DifficultyState}
+            \nodepart{second} update(quality): easier$|$same$|$harder};
+        \node[itf] (llm) [below=0.3cm of bank] {\centering$\ll$interface$\gg$\\\textbf{LLMClient}
+            \nodepart{second} complete(messages): LLMResult};
+        \node[itf] (tr) at ($(sp -| 7.2,0)+(0,0.4)$) {\centering$\ll$interface$\gg$\\\textbf{Transcriber}
+            \nodepart{second} transcribe(audio, lang): Transcript};
+        \node[cls, text width=4.6cm] (tts) [below=0.3cm of tr] {\centering\textbf{ElevenLabsTTS}
+            \nodepart{second} speech(text, language): bytes};
+        \node[itf] (em) at (vs -| 7.2,0) {\centering$\ll$interface$\gg$\\\textbf{EmotionModel}
+            \nodepart{second} classify(crops): list[dict]};
+        % implementations (right column)
+        \node[impl] (loc) at ($(stg)+(5.0,0.45)$) {LocalStorage};
+        \node[impl] (s3) at ($(stg)+(5.0,-0.45)$) {S3Storage};
+        \node[impl] (kie) at ($(llm)+(5.0,0.45)$) {KieClient};
+        \node[impl] (fllm) at ($(llm)+(5.0,-0.45)$) {FakeLLM};
+        \node[impl] (wh) at ($(tr)+(5.0,0.45)$) {WhisperTranscriber};
+        \node[impl] (ftr) at ($(tr)+(5.0,-0.45)$) {FakeTranscriber};
+        \node[impl] (df) at ($(em)+(5.0,0.45)$) {DeepFaceEmotion};
+        \node[impl] (fem) at ($(em)+(5.0,-0.45)$) {FakeEmotion};
+        \foreach \i/\t in {loc/stg, s3/stg, kie/llm, fllm/llm, wh/tr, ftr/tr, df/em, fem/em} { \draw[real] (\i.west) -- (\t.east); }
+        % dependency arrows
+        \draw[dep] (rs.east) -- (stg.west);
+        \draw[dep] (eng.east) -- (dsx.west);
+        \draw[dep] (eng.east) -- (bank.west);
+        \draw[dep] (eng.east) -- (llm.west);
+        \draw[dep] (sp.east) -- (tr.west);
+        \draw[dep] (sp.east) -- (tts.west);
+        \draw[dep] (sp.north east) -- ++(0.5,0) |- ($(stg.west)+(0,-0.3)$);
+        \draw[dep] (vs.east) -- (em.west);
+        \node[font=\footnotesize\bfseries, above=0.3cm of as] (h1) {Services};
+        \node[font=\footnotesize\bfseries] at (h1 -| 7.2,0) {Dependencies};
+        \node[font=\footnotesize\bfseries] at (h1 -| 12.2,0) {Implementations};
+    \end{tikzpicture}}
+    \caption{Service class diagram with provider interfaces}
+    \label{fig:class-services}
+\end{figure}
+
+\subsection{Process View}
+\noindent The process view describes the dynamic behaviour of the system.
+
+\subsubsection{Activity Diagram}
+\noindent Figure~\ref{fig:activity} shows the activity of an interview session, from configuration to the report. The decision nodes show the fallback to the question bank, the choice between voice and typed answers, and the follow-up and difficulty rules applied after each answer.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{!}{0.86\textheight}{%
+    \begin{tikzpicture}[
+        act/.style={draw, rounded corners=6pt, fill=blue!6, font=\footnotesize, align=center, minimum width=4.2cm, minimum height=0.7cm},
+        dec/.style={diamond, draw, fill=yellow!12, aspect=2.2, font=\scriptsize, align=center, inner sep=1pt},
+        lane/.style={font=\scriptsize\itshape},
+        >=Stealth, node distance=0.55cm]
+        \node[circle, fill=black, minimum size=0.35cm] (start) {};
+        \node[act, below=of start] (a1) {Candidate configures interview\\and gives consent for camera};
+        \node[act, below=of a1] (a2) {Build question slots from\\type, count and profile domains};
+        \node[act, below=of a2] (a3) {Request personalised plan from LLM};
+        \node[dec, below=of a3] (d1) {Valid plan\\within budget?};
+        \node[act, right=1.2cm of d1] (a3b) {Use question bank};
+        \node[act, below=0.75cm of d1] (a4) {Show and read current question};
+        \node[dec, below=of a4] (d2) {Answer mode?};
+        \node[act] (a5v) at ($(d2)+(-2.6,-1.5)$) {Record, transcribe with\\Whisper, review transcript};
+        \node[act] (a5t) at ($(d2)+(2.6,-1.5)$) {Type answer\\or skip};
+        \node[act, below=2.3cm of d2] (a6) {Store answer, speech metrics\\and vision windows};
+        \node[act, below=of a6] (a7) {LLM rates answer (1--5) and\\proposes next question variants};
+        \node[dec, below=of a7] (d3) {Rating $\leq 3$ and\\follow-ups $< 3$?};
+        \node[act, right=1.2cm of d3] (a8f) {Ask follow-up question};
+        \node[act, below=0.75cm of d3] (a8) {Update difficulty state;\\select next question};
+        \node[dec, below=of a8] (d4) {More questions\\and not ended?};
+        \node[act, below=0.75cm of d4] (a9) {Complete interview; compute\\speech and vision summaries};
+        \node[act, below=of a9] (a10) {Compute confidence scores\\and generate feedback report};
+        \node[circle, draw, minimum size=0.45cm, below=of a10] (end) {};
+        \node[circle, fill=black, minimum size=0.28cm] at (end) {};
+        \draw[->] (start) -- (a1); \draw[->] (a1) -- (a2); \draw[->] (a2) -- (a3); \draw[->] (a3) -- (d1);
+        \draw[->] (d1) -- node[above, font=\scriptsize] {no} (a3b);
+        \draw[->] (d1) -- node[right, font=\scriptsize] {yes} (a4);
+        \draw[->] (a3b) |- (a4);
+        \draw[->] (a4) -- (d2);
+        \draw[->] (d2) -| node[above, font=\scriptsize, pos=0.25] {voice} (a5v);
+        \draw[->] (d2) -| node[above, font=\scriptsize, pos=0.25] {text} (a5t);
+        \draw[->] (a5v.south) |- (a6.west); \draw[->] (a5t.south) |- (a6.east);
+        \draw[->] (a6) -- (a7); \draw[->] (a7) -- (d3);
+        \draw[->] (d3) -- node[above, font=\scriptsize] {yes} (a8f);
+        \draw[->] (d3) -- node[right, font=\scriptsize] {no} (a8);
+        \draw[->] (a8f.north) |- ($(a4.east)+(0,0)$);
+        \draw[->] (a8) -- (d4);
+        \draw[->] (d4.west) -- node[above, font=\scriptsize] {yes} ++(-3.4,0) |- (a4.west);
+        \draw[->] (d4) -- node[right, font=\scriptsize] {no} (a9);
+        \draw[->] (a9) -- (a10); \draw[->] (a10) -- (end);
+    \end{tikzpicture}}
+    \caption{Activity diagram of an interview session}
+    \label{fig:activity}
+\end{figure}
+
+\subsubsection{State Diagrams}
+\noindent Figure~\ref{fig:state} shows two state machines. On the left, an interview is \emph{active} from creation until it is completed (all questions answered or ended early) or abandoned (the candidate starts a new interview while one is unfinished); only one active interview per candidate is allowed, which is enforced by a partial unique index. On the right, the adaptive difficulty controller moves between three levels according to the quality of the answers.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        st/.style={draw, rounded corners=8pt, fill=green!6, font=\footnotesize, align=center, minimum width=2.4cm, minimum height=0.85cm},
+        tl/.style={font=\scriptsize, align=center},
+        >=Stealth]
+        % interview lifecycle
+        \node[circle, fill=black, minimum size=0.32cm] (i0) at (0,0) {};
+        \node[st] (act) at (0,-1.7) {Active};
+        \node[st] (comp) at (-1.9,-4.4) {Completed};
+        \node[st] (aband) at (1.9,-4.4) {Abandoned};
+        \node[circle, draw, minimum size=0.42cm] (iend) at (0,-6.7) {}; \node[circle, fill=black, minimum size=0.26cm] at (iend) {};
+        \draw[->] (i0) -- node[tl, right] {start interview\\$[$no other active$]$} (act);
+        \draw[->] (act) to[loop right, looseness=5] node[tl, right] {answer / skip\\$[$questions left$]$} (act);
+        \draw[->] (act) -- node[tl, left, xshift=-2pt] {last answer /\\end interview} (comp);
+        \draw[->] (act) -- node[tl, right, xshift=2pt] {new interview\\started} (aband);
+        \draw[->] (comp) -- node[tl, left] {delete} (iend);
+        \draw[->] (aband) -- node[tl, right] {delete} (iend);
+        \node[font=\footnotesize\bfseries] at (0,0.6) {(a) Interview session};
+        % difficulty
+        \begin{scope}[xshift=8.6cm]
+            \node[font=\footnotesize\bfseries] at (0,0.6) {(b) Adaptive difficulty};
+            \node[st, fill=blue!6] (hard) at (0,-0.6) {Hard};
+            \node[st, fill=blue!6] (med) at (0,-2.9) {Medium};
+            \node[st, fill=blue!6] (easy) at (0,-5.2) {Easy};
+            \node[circle, fill=black, minimum size=0.32cm] (d0) at (3.6,-2.9) {};
+            \draw[->] (d0) -- node[tl, above] {start level} (med.east);
+            \draw[->] (easy.north west) to[bend left=35] node[tl, left] {2 answers in\\a row $\geq 4$} (med.south west);
+            \draw[->] (med.north west) to[bend left=35] node[tl, left] {2 answers in\\a row $\geq 4$} (hard.south west);
+            \draw[->] (hard.south east) to[bend left=35] node[tl, right] {quality $\leq 2$\\or skipped} (med.north east);
+            \draw[->] (med.south east) to[bend left=35] node[tl, right] {quality $\leq 2$\\or skipped} (easy.north east);
+            \draw[->] (med.west) to[loop left, looseness=5] node[tl, left] {quality 3} (med.west);
+            \node[tl, font=\scriptsize\itshape] at (0,-6.3) {Fixed mode: the level never changes.};
+        \end{scope}
+    \end{tikzpicture}}
+    \caption{State diagrams of (a) an interview session and (b) the adaptive difficulty controller}
+    \label{fig:state}
+\end{figure}
+
+\subsubsection{Sequence Diagrams}
+\noindent Figure~\ref{fig:seq-auth} shows login and the transparent renewal of an expired access token. The access token is held only in memory, so on a page reload or after 15 minutes the API client calls \texttt{/auth/refresh}, which rotates the refresh token and returns a new access token before the failed request is repeated.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{\footnotesize%
+    \begin{sequencediagram}
+        \newthread{c}{:Candidate}
+        \newinst[2.0]{fe}{:React SPA}
+        \newinst[2.4]{api}{:Auth router}
+        \newinst[2.2]{svc}{:AuthService}
+        \newinst[2.6]{db}{:MongoDB}
+        \begin{call}{c}{enter e-mail, password}{fe}{dashboard}
+            \begin{call}{fe}{POST /auth/login}{api}{access token + cookie}
+                \begin{call}{api}{authenticate(email, pw)}{svc}{user}
+                    \begin{call}{svc}{find user by e-mail}{db}{user document}
+                    \end{call}
+                \end{call}
+                \begin{call}{api}{issue\_tokens(user)}{svc}{tokens}
+                    \begin{call}{svc}{insert refresh token hash}{db}{ok}
+                    \end{call}
+                \end{call}
+            \end{call}
+        \end{call}
+        \begin{sdblock}{Access token expired}{}
+            \begin{call}{fe}{POST /auth/refresh (cookie)}{api}{new access token + cookie}
+                \begin{call}{api}{rotate\_refresh\_token()}{svc}{tokens}
+                    \begin{call}{svc}{revoke old, insert new}{db}{ok}
+                    \end{call}
+                \end{call}
+            \end{call}
+            \mess{fe}{retry original request}{api}
+        \end{sdblock}
+    \end{sequencediagram}}
+    \caption{Sequence diagram: login and token refresh}
+    \label{fig:seq-auth}
+\end{figure}
+
+\noindent Figure~\ref{fig:seq-voice} shows how a spoken answer is processed. The recording is uploaded and transcribed first; only after the candidate reviews and submits the transcript does the interview engine store the answer, have the LLM assess it and choose the next question.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{\footnotesize%
+    \begin{sequencediagram}
+        \newthread{c}{:Candidate}
+        \newinst[1.6]{fe}{:Interview room}
+        \newinst[2.0]{api}{:Interviews router}
+        \newinst[1.6]{sp}{:SpeechService}
+        \newinst[1.4]{wh}{:Whisper}
+        \newinst[0.8]{eng}{:InterviewEngine}
+        \newinst[1.8]{llm}{:kie.ai}
+        \begin{call}{c}{record answer}{fe}{transcript}
+            \begin{call}{fe}{POST .../speech (audio)}{api}{take id, transcript}
+                \begin{call}{api}{create\_take()}{sp}{take}
+                    \begin{call}{sp}{transcribe(audio)}{wh}{words}
+                    \end{call}
+                \end{call}
+            \end{call}
+        \end{call}
+        \begin{call}{c}{edit and submit}{fe}{next question}
+            \begin{call}{fe}{POST .../answers (take id)}{api}{interview state}
+                \begin{call}{api}{speech\_for\_answer()}{sp}{metrics}
+                \end{call}
+                \begin{call}{api}{submit\_answer()}{eng}{next question}
+                    \begin{call}{eng}{assess, next question}{llm}{JSON}
+                    \end{call}
+                \end{call}
+            \end{call}
+        \end{call}
+    \end{sequencediagram}}
+    \caption{Sequence diagram: answering a question by voice}
+    \label{fig:seq-voice}
+\end{figure}
+
+\subsection{Development View}
+\noindent The development view (Figure~\ref{fig:component}) shows how the source code is organised into components. The front end is organised into pages, a shared API client, an authentication context and two feature modules (\texttt{speech} and \texttt{vision}). The back end package \texttt{app} contains the API routers, core utilities (configuration, security, dependencies, rate limiting), the database module, the services, and one package per AI capability: \texttt{resume\_parser}, \texttt{interview}, \texttt{llm}, \texttt{speech}, \texttt{vision} and \texttt{storage}. Tests and evaluation scripts are kept in separate \texttt{tests} and \texttt{eval} packages.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        cmp/.style={draw, fill=blue!5, font=\footnotesize, align=center, minimum width=3.1cm, minimum height=1.05cm, inner sep=3pt},
+        cicon/.pic={\draw[fill=white] (0,0) rectangle (0.3,0.22); \draw[fill=white] (-0.06,0.03) rectangle (0.06,0.08); \draw[fill=white] (-0.06,0.13) rectangle (0.06,0.18);},
+        pkg/.style={draw, rounded corners=3pt, inner sep=8pt},
+        >=Stealth]
+        % frontend
+        \node[cmp] (fpages) at (0,0) {pages};
+        \node[cmp] (fspeech) at (0,-1.5) {speech\\(recorder, speaker)};
+        \node[cmp] (fvision) at (0,-3.0) {vision\\(useFaceTracker)};
+        \node[cmp] (fctx) at (3.5,0) {context\\(AuthContext)};
+        \node[cmp] (fapi) at (3.5,-1.5) {api\\(client, endpoints)};
+        \node[cmp] (fcomp) at (3.5,-3.0) {components\\(Layout, ui)};
+        \begin{scope}[on background layer]
+            \node[pkg, fill=blue!2, fit=(fpages)(fcomp), label={[font=\footnotesize\bfseries]north:frontend (React + Vite)}] (fe) {};
+        \end{scope}
+        % backend
+        \node[cmp, fill=green!6] (api) at (9.0,0) {api.v1\\(auth, users, resumes,\\interviews, admin)};
+        \node[cmp, fill=green!6] (core) at (12.6,0) {core\\(config, security,\\deps, rate\_limit)};
+        \node[cmp, fill=orange!8] (svc) at (9.0,-1.8) {services\\(auth, user, resume)};
+        \node[cmp, fill=orange!8] (intv) at (12.6,-1.8) {interview\\(engine, difficulty,\\bank, prompts)};
+        \node[cmp, fill=orange!8] (rp) at (9.0,-3.6) {resume\_parser\\(sections,\\extractors, nlp)};
+        \node[cmp, fill=orange!8] (spc) at (12.6,-3.6) {speech\\(stt, tts, audio,\\metrics, service)};
+        \node[cmp, fill=orange!8] (vis) at (16.2,-3.6) {vision\\(emotion, metrics,\\service)};
+        \node[cmp, fill=orange!8] (sc) at (16.2,-1.8) {scoring, reports,\\admin};
+        \node[cmp, fill=purple!6] (llm) at (16.2,0) {llm\\(base, kie, fake,\\json\_out)};
+        \node[cmp, fill=gray!10] (db) at (9.0,-5.4) {db\\(mongo)};
+        \node[cmp, fill=gray!10] (stg) at (12.6,-5.4) {storage\\(base, local, s3)};
+        \node[cmp, fill=gray!10] (models) at (16.2,-5.4) {models\\(Pydantic schemas)};
+        \begin{scope}[on background layer]
+            \node[pkg, fill=green!2, fit=(api)(vis)(models), label={[font=\footnotesize\bfseries]north:backend package \texttt{app} (FastAPI)}] (be) {};
+        \end{scope}
+        \node[cmp, fill=white, dashed] (tests) at (9.0,-7.4) {tests (PyTest)};
+        \node[cmp, fill=white, dashed] (eval) at (12.6,-7.4) {eval (parser, questions,\\speech, vision)};
+        % component icons
+        \foreach \n in {fpages,fspeech,fvision,fctx,fapi,fcomp,api,core,svc,intv,rp,spc,vis,sc,llm,db,stg,models} { \pic at ($(\n.north east)+(-0.38,-0.27)$) {cicon}; }
+        % dependencies
+        \draw[->, thick, dashed] (fapi.east) -- node[above, font=\scriptsize] {REST /api/v1} (api.west);
+        \draw[->, dashed] (fpages) -- (fapi); \draw[->, dashed] (fspeech.east) -- (fapi.west); \draw[->, dashed] (fvision.east) -- (fapi.south west);
+        \draw[->, dashed] (api) -- (svc); \draw[->, dashed] (api.south east) -- (intv.north west); \draw[->, dashed] (api) -- (core);
+        \draw[->, dashed] (svc) -- (rp); \draw[->, dashed] (intv) -- (llm); \draw[->, dashed] (intv) -- (spc); \draw[->, dashed] (intv.south east) -- (vis.north west);
+        \draw[->, dashed] (svc.south west) to[bend right=25] (db.north west); \draw[->, dashed] (spc) -- (stg); \draw[->, dashed] (svc.south east) -- (stg.north west);
+        \draw[->, dashed] (sc) -- (intv);
+        \draw[->, dashed] (tests) -- (be.south -| tests.north); \draw[->, dashed] (eval) -- (be.south -| eval.north);
+    \end{tikzpicture}}
+    \caption{Component diagram (development view)}
+    \label{fig:component}
+\end{figure}
+
+\subsection{Physical View}
+\noindent Figure~\ref{fig:deployment} shows the deployment of SmartHire. The candidate's browser downloads the static React build (with the MediaPipe model and WebAssembly runtime served from the same origin) and runs face tracking locally. The application server runs Uvicorn with the FastAPI application, faster-whisper and DeepFace; it uses an NVIDIA GPU when available. Structured data is stored in a MongoDB Atlas cluster, files in an S3 bucket, and the server calls the kie.ai and ElevenLabs APIs over HTTPS. During development, all server components run on a single laptop with a local storage directory.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        dnode/.style={draw, fill=gray!8, font=\footnotesize, align=center, inner sep=6pt},
+        art/.style={draw, fill=white, font=\scriptsize, align=center, minimum width=2.8cm, minimum height=0.6cm},
+        >=Stealth]
+        % 3D node helper
+        \newcommand{\cube}[1]{\fill[gray!25, draw=black] ($(#1.north west)$) -- ++(0.25,0.25) -- ($(#1.north east)+(0.25,0.25)$) -- (#1.north east) -- cycle; \fill[gray!35, draw=black] (#1.north east) -- ++(0.25,0.25) -- ($(#1.south east)+(0.25,0.25)$) -- (#1.south east) -- cycle;}
+        \newcommand{\devbox}[2]{\begin{scope}[on background layer]\node[dnode, fit=#2] (#1) {};\cube{#1}\end{scope}}
+        \tikzset{dtitle/.style={font=\scriptsize\bfseries, align=center}}
+        % client
+        \node[dtitle] (dtt1) at (0,0.8) {$\ll$device$\gg$ Candidate PC\\Web browser};
+        \node[art, below=0.2cm of dtt1] (spa) {$\ll$artifact$\gg$\\React SPA build};
+        \node[art, below=0.25cm of spa] (mp) {$\ll$artifact$\gg$\\MediaPipe WASM + model};
+        \node[art, below=0.25cm of mp] (dev) {Webcam, microphone,\\speakers};
+        \devbox{client}{(dtt1)(spa)(dev)}
+        % app server
+        \node[dtitle] (dtt2) at (7.0,1.4) {$\ll$device$\gg$ Application server};
+        \node[art, below=0.2cm of dtt2] (uv) {$\ll$execution env$\gg$\\Uvicorn + FastAPI app};
+        \node[art, below=0.25cm of uv] (wh) {faster-whisper\\(small / large-v3-turbo)};
+        \node[art, below=0.25cm of wh] (dfc) {DeepFace + TensorFlow,\\OpenCV};
+        \node[art, below=0.25cm of dfc] (gpu) {$\ll$optional$\gg$ NVIDIA GPU\\(CUDA 12, cuDNN 9)};
+        \devbox{srv}{(dtt2)(uv)(gpu)}
+        % static hosting
+        \node[dtitle] (dtt3) at (0,4.2) {$\ll$device$\gg$ Static web host / CDN};
+        \node[art, below=0.2cm of dtt3] (cdn) {static files (dist/)};
+        \devbox{host}{(dtt3)(cdn)}
+        % data and external services
+        \node[dtitle] (dtt4) at (13.6,2.4) {$\ll$cloud$\gg$ MongoDB Atlas};
+        \node[art, below=0.2cm of dtt4] (mdb) {$\ll$database$\gg$ smarthire};
+        \devbox{atlas}{(dtt4)(mdb)}
+        \node[dtitle] (dtt5) at (13.6,0.0) {$\ll$cloud$\gg$ Amazon S3};
+        \node[art, below=0.2cm of dtt5] (bucket) {$\ll$bucket$\gg$\\resumes/, answers/, tts/};
+        \devbox{s3}{(dtt5)(bucket)}
+        \node[dtitle] (dtt6) at (13.6,-2.8) {$\ll$external$\gg$ kie.ai};
+        \node[art, below=0.2cm of dtt6] (kiea) {chat completions API};
+        \devbox{kie}{(dtt6)(kiea)}
+        \node[dtitle] (dtt7) at (7.0,-5.0) {$\ll$external$\gg$ ElevenLabs};
+        \node[art, below=0.2cm of dtt7] (ela) {text-to-speech API};
+        \devbox{el}{(dtt7)(ela)}
+        % links
+        \draw[<->, thick] (client.east) -- node[above, font=\scriptsize] {HTTPS / REST} node[below, font=\scriptsize] {JSON, audio, metrics} (srv.west);
+        \draw[<->, thick] (host.south) -- node[right, font=\scriptsize] {HTTPS} (client.north);
+        \draw[<->, thick] (srv.east) -- node[above, font=\scriptsize, sloped] {TLS / MongoDB protocol} (atlas.west);
+        \draw[<->, thick] (srv.east) -- node[above, font=\scriptsize, sloped] {HTTPS (S3 API)} (s3.west);
+        \draw[<->, thick] (srv.east) -- node[below, font=\scriptsize, sloped] {HTTPS} (kie.west);
+        \draw[<->, thick] (srv.south) -- node[right, font=\scriptsize] {HTTPS} (el.north);
+    \end{tikzpicture}}
+    \caption{Deployment diagram (physical view)}
+    \label{fig:deployment}
+\end{figure}
+
+\subsection{Scenario View}
+\noindent The scenario view consists of the use cases in Section~\ref{sec:uc}. They were used to validate the other views: for example, UC-06 (Take interview) is realised by the activity diagram in Figure~\ref{fig:activity}, the state machines in Figure~\ref{fig:state} and the sequence diagram in Figure~\ref{fig:seq-voice}, using the classes in Figures~\ref{fig:class-domain} and \ref{fig:class-services}.
+
+\FloatBarrier
+\section{Entity Relationship Diagram}
+\label{sec:erd}
+\noindent Figure~\ref{fig:erd} shows the entity relationship diagram of the MongoDB database using crow's foot notation. Each entity corresponds to a collection; \textbf{PK} marks the primary key (\texttt{\_id}), \textbf{FK} a reference to another collection, and \textbf{UQ} a unique index. Questions, answers and assessments are embedded inside the interview document because they are always read and written together with it, while speech takes and vision windows are kept in separate collections because they are numerous, are written while the question is still open, and are deleted independently. The question bank is not linked by foreign keys; interviews copy question text from it.
+
+\begin{figure}[!htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        ent/.style={rectangle split, rectangle split parts=2, draw, font=\scriptsize, text width=4.3cm, align=left, inner sep=2.5pt, rectangle split part fill={blue!15, white}},
+        one/.style={-{Bar[width=6pt]Bar[width=6pt]}},
+        >=Stealth]
+        \node[ent] (u) at (0,0) {\centering\textbf{USERS}
+            \nodepart{second} \textbf{PK} \_id: ObjectId\\ \textbf{UQ} email: string\\ password\_hash: string\\ full\_name: string\\ role: string\\ phone, field\_of\_interest: string\\ experience\_level: string\\ preferred\_language: string\\ created\_at, updated\_at: date};
+        \node[ent] (rt) at (-6.0,0) {\centering\textbf{REFRESH\_TOKENS}
+            \nodepart{second} \textbf{PK} \_id: ObjectId\\ \textbf{UQ} token\_hash: string\\ \textbf{FK} user\_id: ObjectId\\ revoked: bool\\ created\_at: date\\ expires\_at: date (TTL)};
+        \node[ent] (r) at (6.0,0) {\centering\textbf{RESUMES}
+            \nodepart{second} \textbf{PK} \_id: ObjectId\\ \textbf{FK} user\_id: ObjectId\\ original\_filename: string\\ storage\_key: string\\ content\_type: string; size: int\\ is\_active: bool; uploaded\_at: date\\ parse\_status, parse\_error: string\\ parsed\_profile: object\\ profile, profile\_edited: object, bool};
+        \node[ent] (i) at (0,-6.2) {\centering\textbf{INTERVIEWS}
+            \nodepart{second} \textbf{PK} \_id: ObjectId\\ \textbf{FK} user\_id: ObjectId\\ \textbf{FK} resume\_id: ObjectId\\ config: object\\ status: string (UQ per user if active)\\ slots: array; difficulty: object\\ questions: array of \{idx, text, category,\\ \quad domain, difficulty, source, is\_follow\_up,\\ \quad answer\{...\}, assessment\{...\}\}\\ llm\_usage: object\\ speech\_summary, vision\_summary: object\\ scores, report: object\\ created\_at, completed\_at: date};
+        \node[ent] (s) at (-6.0,-6.2) {\centering\textbf{SPEECH\_TAKES}
+            \nodepart{second} \textbf{PK} \_id: ObjectId\\ \textbf{FK} interview\_id: ObjectId\\ \textbf{FK} user\_id: ObjectId\\ question\_idx: int\\ audio\_key, content\_type: string\\ language, stt: string\\ transcript: string\\ words: array; duration\_s: float\\ metrics: object; used: bool\\ created\_at: date};
+        \node[ent] (v) at (6.0,-6.2) {\centering\textbf{VISION\_WINDOWS}
+            \nodepart{second} \textbf{PK} \_id: ObjectId\\ \textbf{FK} interview\_id: ObjectId\\ \textbf{FK} user\_id: ObjectId\\ question\_idx: int\\ duration\_s: float\\ frames, face\_frames: int\\ eye\_contact\_frames, blinks: int\\ head\_motion, tension: float\\ emotions: array (per crop)\\ created\_at: date};
+        \node[ent] (qb) at (0,-13.2) {\centering\textbf{QUESTION\_BANK}
+            \nodepart{second} \textbf{PK} \_id: ObjectId\\ \textbf{UQ} hash: string\\ text: \{en, ur\}\\ category, domain, difficulty: string\\ source: curated $|$ llm\\ active: bool};
+        % relationships (crow's foot)
+        \draw[one] (rt.east) -- ++(0.0,0) coordinate (a);
+        \draw (u.west |- rt.east) -- node[above, font=\scriptsize] {has} (rt.east);
+        \draw[one] ($(u.west |- rt.east)+(0.01,0)$) -- ($(u.west |- rt.east)+(-0.35,0)$);
+        \draw ($(rt.east)+(0.35,0)$) -- ($(rt.east)+(0,0.15)$) ($(rt.east)+(0.35,0)$) -- ($(rt.east)+(0,-0.15)$) ($(rt.east)+(0.35,0)$) -- (rt.east);
+        \draw (u.east |- r.west) -- node[above, font=\scriptsize] {uploads} (r.west);
+        \draw[one] ($(u.east |- r.west)+(-0.01,0)$) -- ($(u.east |- r.west)+(0.35,0)$);
+        \draw ($(r.west)+(-0.35,0)$) -- ($(r.west)+(0,0.15)$) ($(r.west)+(-0.35,0)$) -- ($(r.west)+(0,-0.15)$);
+        \draw (u.south) -- node[right, font=\scriptsize] {takes} (i.north);
+        \draw[one] ($(u.south)+(0,0.01)$) -- ($(u.south)+(0,-0.35)$);
+        \draw ($(i.north)+(0,0.35)$) -- ($(i.north)+(0.15,0)$) ($(i.north)+(0,0.35)$) -- ($(i.north)+(-0.15,0)$);
+        \draw (i.west |- s.east) -- node[above, font=\scriptsize] {records} (s.east);
+        \draw[one] ($(i.west |- s.east)+(0.01,0)$) -- ($(i.west |- s.east)+(-0.35,0)$);
+        \draw ($(s.east)+(0.35,0)$) -- ($(s.east)+(0,0.15)$) ($(s.east)+(0.35,0)$) -- ($(s.east)+(0,-0.15)$);
+        \draw (i.east |- v.west) -- node[above, font=\scriptsize] {observes} (v.west);
+        \draw[one] ($(i.east |- v.west)+(-0.01,0)$) -- ($(i.east |- v.west)+(0.35,0)$);
+        \draw ($(v.west)+(-0.35,0)$) -- ($(v.west)+(0,0.15)$) ($(v.west)+(-0.35,0)$) -- ($(v.west)+(0,-0.15)$);
+        \draw[dashed] (r.south) |- node[pos=0.75, above, font=\scriptsize] {personalises (0..1 : N)} ($(i.north east)+(0,-0.6)$);
+        \draw[dashed] (qb.north) -- node[right, font=\scriptsize] {supplies questions (copied, no FK)} (i.south);
+    \end{tikzpicture}}
+    \caption{Entity relationship diagram of the SmartHire database}
+    \label{fig:erd}
+\end{figure}
+
+\FloatBarrier
+\section{Summary}
+\noindent This chapter modelled the design of SmartHire. The system uses a layered client--server architecture: a React single page application that performs audio capture and face tracking in the browser, and a FastAPI back end organised into API, business, provider and data layers, with MongoDB and file storage. The system was designed top-down and implemented bottom-up in increments. The interface design was illustrated with screenshots of the working system. The 4+1 views were presented through domain and service class diagrams, an activity diagram, state diagrams, sequence diagrams, a component diagram and a deployment diagram, all tied to the use cases of Chapter~3, and the entity relationship diagram described the database collections and their relationships.

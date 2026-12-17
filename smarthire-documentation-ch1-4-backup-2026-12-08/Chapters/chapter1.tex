@@ -1,0 +1,130 @@
+\chapter{Introduction}
+
+\section{Introduction}
+\noindent Interview performance has become one of the deciding factors in obtaining jobs, internships, scholarships and university admissions. Employers increasingly assess behavioural and communication competencies alongside technical knowledge, and a candidate is judged not only on \emph{what} they say but also on \emph{how} they say it: their fluency, their confidence, their eye contact and their composure under pressure. Many students possess sound academic knowledge but under-perform in interviews because of nervousness, limited practice and the lack of objective feedback on their weaknesses.
+
+\textbf{SmartHire: Intelligent AI Interview Simulator} is a web based platform that addresses this gap by acting as a virtual interviewer. The candidate registers, uploads a resume and starts a mock interview. SmartHire analyses the resume, generates personalised HR, technical and behavioural questions, reads each question aloud, listens to the spoken answer, observes facial behaviour through the webcam, and finally produces a scored feedback report with strengths, weaknesses and an improvement plan. Interviews can be conducted in English or Urdu.
+
+The project belongs to the domain of \emph{Artificial Intelligence applied to education and employability}. It combines several AI disciplines in one product: Natural Language Processing (NLP) for resume parsing, Large Language Models (LLMs) for question generation and answer assessment, Automatic Speech Recognition (ASR) for transcribing answers, speech analytics for fluency measurement, and Computer Vision for face landmark tracking and facial emotion recognition. These are integrated in a full stack web application built with React on the front end and Python FastAPI on the back end, with MongoDB as the database. By offering realistic, repeatable and personalised practice with multimodal feedback, SmartHire aims to improve the interview readiness of students and fresh graduates, particularly in Pakistan.
+
+\section{Motivation}
+\noindent Several observations motivated this project:
+
+\begin{itemize}
+    \item \textbf{Practice is scarce and expensive.} Professional interview coaching and career counselling are costly and are not available to most students. Practising with friends or teachers is informal, depends on their availability, and rarely produces objective feedback.
+    \item \textbf{Existing tools evaluate content only.} Most online mock interview resources are fixed question banks or recorded video sessions. They do not adapt the questions to the candidate's resume and they do not analyse delivery: filler words, speaking pace, pauses, eye contact or visible stress \cite{suen2020intelligent}.
+    \item \textbf{Behavioural feedback matters.} Recruiters form impressions from non-verbal cues as much as from content. A candidate who knows the answer but speaks with frequent hesitations and avoids eye contact may still be rejected. Without measurement, candidates remain unaware of these habits.
+    \item \textbf{Language barriers.} Many Pakistani students think and communicate more comfortably in Urdu, yet almost every AI interview tool is English only. Bilingual practice lets candidates build confidence first and then transfer it.
+    \item \textbf{Technology is now mature and affordable.} Open source speech recognition models such as Whisper \cite{radford2023whisper}, real time face landmarking with MediaPipe \cite{lugaresi2019mediapipe}, pre-trained emotion classifiers such as DeepFace \cite{serengil2020deepface} and inexpensive LLM APIs make it feasible for a student team to build an intelligent multimodal simulator that runs on an ordinary laptop.
+\end{itemize}
+
+\noindent For the development team, the project is also an opportunity to gain practical experience with technologies that are in high demand in industry: LLM integration and prompt engineering, ASR, computer vision, secure web authentication, and full stack development.
+
+\section{Problem Statement}
+\noindent Students and fresh graduates frequently struggle in professional interviews because they lack realistic practice, confidence in communication, and meaningful feedback on their performance. Current interview preparation methods focus mainly on theoretical question and answer practice and do not evaluate behavioural factors such as eye contact, facial expressions, speaking fluency, filler word usage and stress. Online mock interview platforms usually offer static, predefined sessions that are not personalised to the candidate's background and do not adapt to the quality of the candidate's answers \cite{daryani2020resume, luo2024vr}. As a consequence, candidates do not learn which specific weaknesses to improve. In addition, existing solutions do not support Urdu, which limits their usefulness for a large population of Pakistani students.
+
+There is therefore a need for an intelligent, AI based interview simulator that (i) conducts realistic interviews personalised to the candidate's resume, (ii) adapts question difficulty to the candidate's performance, (iii) analyses both the content of answers and their spoken and visual delivery, (iv) supports both English and Urdu, and (v) converts these measurements into a clear score and actionable feedback. SmartHire is designed to meet this need.
+
+\section{Goals and Objectives}
+\noindent The overall \textbf{goal} of the project is to develop an AI powered interview simulation platform that gives students realistic, accessible and intelligent interview preparation, and that improves their confidence, communication skills and employability through automated practice and personalised multimodal feedback.
+
+\noindent The goal is decomposed into the following measurable \textbf{objectives}:
+
+\begin{enumerate}
+    \item Develop a secure registration and login system using JSON Web Tokens (JWT) with rotating refresh tokens, bcrypt password hashing and resume upload, following OWASP recommendations \cite{owasp2021top10}.
+    \item Implement a resume parser for PDF and DOCX files that extracts contact details, skills, education, experience, projects, certifications and languages with at least 90\% accuracy on a test set of 50 resumes.
+    \item Integrate an LLM to generate contextually relevant HR, technical and behavioural questions from the parsed resume, covering at least five technical domains, with adaptive difficulty and a fallback question bank so that an interview never stalls.
+    \item Integrate speech to text with a word error rate (WER) of at most 10\% for English, and compute filler word, pace, pause and fluency metrics for every spoken answer.
+    \item Use MediaPipe, OpenCV and DeepFace to classify seven emotional states, measure the eye contact ratio and estimate stress while processing the webcam at 15 frames per second or more.
+    \item Develop a confidence scoring engine and a feedback report generator that produces an individual report within 30 seconds of the end of a session.
+    \item Deliver an admin panel for user management, platform analytics and question bank management, and support Urdu for question delivery and feedback.
+    \item Validate the complete system with at least 20 volunteer users, targeting a System Usability Scale (SUS) \cite{brooke1996sus} score of 75 or higher and at least 95\% uptime during the pilot.
+\end{enumerate}
+
+\noindent In the short term the objectives are the foundation modules: authentication and profiles, resume analysis, AI question generation and voice interaction. In the long term the objectives are the analysis and reporting modules (facial analysis, confidence scoring, feedback reports), the admin panel, integration, and the pilot study.
+
+\section{Scope of the Study}
+\noindent The scope of SmartHire is summarised in Table~\ref{tab:scope}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Scope of the SmartHire project}
+    \label{tab:scope}
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{|p{6.6cm}|p{6.6cm}|}
+        \hline
+        \textbf{In scope} & \textbf{Out of scope} \\ \hline
+        Web based interview simulator accessible from a standard desktop browser &
+        Native Android or iOS applications \\ \hline
+        Secure registration, login, profile management and resume storage &
+        Integration with real recruiters or job application submission \\ \hline
+        Resume parsing and automatic extraction of skills and experience &
+        Formal certification or accreditation of interview results \\ \hline
+        AI generated, adaptive HR, technical and behavioural questions &
+        Languages other than English and Urdu \\ \hline
+        Spoken questions (text to speech) and spoken answers (speech to text) with fluency and filler word analysis &
+        Virtual or augmented reality interview environments \\ \hline
+        Webcam based eye contact, emotion and stress analysis (metrics only, no video stored) &
+        Clinical or psychological diagnosis of stress or anxiety \\ \hline
+        Confidence scoring, feedback reports and progress history &
+        Replacement of human recruiters or career counsellors \\ \hline
+        Bilingual (English and Urdu) interviews; admin panel for users, analytics and question bank &
+        Group interviews, coding tests or live human interviewers \\ \hline
+    \end{tabular}
+\end{table}
+
+\noindent The main deliverables are a working web application (React front end, FastAPI back end, MongoDB database), automated test suites and evaluation scripts for each AI component, and this project report. Known limitations are: dependence on a third party LLM service (kie.ai) for personalised questions; Urdu speech recognition accuracy that is lower than English on CPU only machines; facial analysis that requires adequate lighting and a webcam; and a pilot study limited to volunteer students within the project timeframe.
+
+\section{Process Model}
+\noindent SmartHire follows an \textbf{incremental development model} with Agile practices \cite{sommerville2016se}. The system was decomposed into eight modules, each of which is a vertical slice delivering back end services, front end pages, automated tests and, where relevant, an evaluation script. Modules were built in priority order, each one adding functionality on top of the previously approved increments (Figure~\ref{fig:process-model}). At the end of every increment the module was demonstrated to the supervisor and reviewed; the next module was planned in detail only after the current one was approved.
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        phase/.style={draw, rounded corners=2pt, text width=1.75cm, minimum height=0.8cm, font=\footnotesize, align=center},
+        >=Stealth]
+        \foreach \i/\name in {1/Authentication \& Profile, 2/Resume Analysis, 3/AI Question Generator, 4/Voice Interaction, 5/Facial Analysis, 6/Confidence Scoring, 7/Feedback Reports, 8/Admin Panel} {
+            \pgfmathsetmacro{\y}{-(\i-1)*1.05}
+            \pgfmathsetmacro{\x}{0}
+            \node[font=\footnotesize, anchor=east, text width=4.2cm, align=right] at (0,\y) {\textbf{Increment \i}\\[-1pt]\name};
+            \node[phase, fill=blue!10, anchor=west] (a\i) at (\x+0.3,\y) {Plan};
+            \node[phase, fill=green!10, right=0.3cm of a\i] (b\i) {Design};
+            \node[phase, fill=orange!15, right=0.3cm of b\i] (c\i) {Implement};
+            \node[phase, fill=red!10, right=0.3cm of c\i] (d\i) {Test \& Evaluate};
+            \node[phase, fill=gray!15, right=0.3cm of d\i] (e\i) {Review \& Approve};
+            \draw[->] (a\i) -- (b\i); \draw[->] (b\i) -- (c\i); \draw[->] (c\i) -- (d\i); \draw[->] (d\i) -- (e\i);
+        }
+        \foreach \i [evaluate=\i as \j using int(\i+1)] in {1,...,7} { \draw[->, gray] (e\i.south) |- ($(a\j.north west)+(0.4,0.12)$) -- ($(a\j.north west)+(0.4,0)$); }
+    \end{tikzpicture}}
+    \caption{Incremental process model followed for SmartHire}
+    \label{fig:process-model}
+\end{figure}
+
+\noindent This model was chosen for the following reasons:
+\begin{itemize}
+    \item \textbf{Clear module boundaries.} The proposal already decomposed the system into eight modules with defined inputs and outputs, which map naturally onto increments.
+    \item \textbf{Early working software.} Each increment produces a usable system (for example, after increment 3 a candidate can already take a text based personalised interview), which allows early supervisor feedback and reduces integration risk.
+    \item \textbf{Managing AI uncertainty.} The accuracy of AI components (ASR, LLM, emotion recognition) cannot be known in advance. Evaluating each one in its own increment lets the team adjust the design, for example switching to a local Whisper model or adding a question bank fallback, before later modules depend on it.
+    \item \textbf{Stable, reviewable baseline.} Every approved increment is kept stable on the \texttt{main} branch of the Git repository, while the next increment is developed on a separate branch and merged only after review, so a working version of the system is always available.
+\end{itemize}
+
+\section{Nature of the Project}
+\noindent SmartHire is a \textbf{development project}: an AI enabled full stack web application. Its technical nature can be described along three dimensions:
+\begin{itemize}
+    \item \textbf{Web application.} A single page application written in React 19 with Vite and Tailwind CSS communicates with a RESTful API implemented in Python 3.12 with FastAPI \cite{fastapi}. Data is stored in MongoDB, and uploaded files (resumes, answer recordings, generated speech) are kept in a storage layer that can be the local disk or Amazon S3.
+    \item \textbf{Applied AI (no model training from scratch).} The project integrates and orchestrates pre-trained models rather than training new ones: an LLM through the kie.ai API for question generation and answer assessment; spaCy \cite{honnibal2020spacy} and rule based extractors for resume parsing; faster-whisper, an optimised implementation of OpenAI Whisper \cite{radford2023whisper}, for speech recognition; MediaPipe Face Landmarker for face, eye and head tracking in the browser; and DeepFace for seven class facial emotion recognition on the server.
+    \item \textbf{Multimodal analytics.} Speech, vision and content signals are converted into interpretable metrics (filler rate, words per minute, eye contact ratio, stress estimate, answer quality), which are combined by a transparent, weighted scoring engine into communication, technical, behavioural and overall confidence scores.
+\end{itemize}
+
+\section{Overview/Organization of the Report}
+\noindent The remainder of this report is organised as follows:
+
+\begin{itemize}
+    \item \textbf{Chapter 2 (Background and Existing Work):} Explains the domain concepts behind SmartHire (mock interviews, resume parsing, LLM question generation, speech recognition and fluency analysis, facial analysis and multimodal scoring), reviews related research and commercial systems, and compares them with the proposed system.
+
+    \item \textbf{Chapter 3 (Requirements Specification):} Documents the interface, functional and non-functional requirements, the use case model and detailed use cases, resource and database requirements, and the feasibility of the project.
+
+    \item \textbf{Chapter 4 (System Modelling):} Presents the system architecture, the design approach, the user interface, the 4+1 architectural views (class, activity, state, sequence, component and deployment diagrams) and the entity relationship diagram.
+
+\end{itemize}

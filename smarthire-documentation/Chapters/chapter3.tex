@@ -1,0 +1,563 @@
+\chapter{Requirements Specification}
+
+\section{Introduction}
+\noindent This chapter specifies what SmartHire must do and the qualities it must have. Section~\ref{sec:interface-req} describes the hardware and software interfaces. Section~\ref{sec:fr} lists the functional requirements of all eight modules in a structured template, each with a unique identifier, priority, rationale and measurable fit criterion. Sections~\ref{sec:uc-model} and \ref{sec:uc} present the use case model and detailed use case descriptions. Section~\ref{sec:nfr} lists the non-functional requirements, followed by resource requirements, database requirements and the feasibility of the project.
+
+\noindent The system has two human actors and three external system actors:
+\begin{itemize}
+    \item \textbf{Candidate:} a student, fresh graduate or early career professional who practises interviews.
+    \item \textbf{Administrator:} a staff member who manages users, the question bank and platform analytics.
+    \item \textbf{LLM Service (kie.ai):} generates and assesses interview questions.
+    \item \textbf{TTS Service (ElevenLabs):} synthesises questions as speech when the browser has no suitable voice.
+    \item \textbf{Storage Service (local disk or Amazon S3):} stores resumes, answer recordings and generated speech.
+\end{itemize}
+
+\section{Interface Requirements}
+\label{sec:interface-req}
+\noindent Interface requirements state what is needed to connect the components of SmartHire with each other, with the user's devices and with external services.
+
+\subsection{Hardware Interface Requirements}
+\begin{itemize}
+    \item \textbf{Client device:} a desktop or laptop computer capable of running a modern browser, with at least 4 GB of RAM and a dual core processor, so that MediaPipe face tracking can run at 15 frames per second or more.
+    \item \textbf{Microphone:} required for spoken answers. The browser accesses it through the \texttt{getUserMedia} API; a built-in laptop microphone is sufficient.
+    \item \textbf{Speakers or headphones:} required to hear questions read aloud.
+    \item \textbf{Webcam:} required only for the optional facial analysis; a 720p built-in camera is sufficient. Adequate front lighting is recommended.
+    \item \textbf{Server:} a machine with at least 4 CPU cores and 8 GB of RAM for the API, local speech recognition and emotion recognition. An NVIDIA GPU with CUDA 12 support (for example, an RTX 2060 with 6 GB of memory) is optional; when present, it is detected automatically and used to run a larger, more accurate Whisper model.
+\end{itemize}
+
+\subsection{Software Interface Requirements}
+\begin{itemize}
+    \item \textbf{Web browser:} a recent version of Google Chrome, Microsoft Edge or Mozilla Firefox with JavaScript, WebAssembly, the MediaRecorder API, the Web Speech API (speech synthesis) and \texttt{getUserMedia} support. Microsoft Edge is recommended for Urdu, because it provides Urdu speech synthesis voices.
+    \item \textbf{Front end to back end:} the React single page application communicates with the FastAPI back end through a versioned RESTful JSON API under \texttt{/api/v1} over HTTPS. Audio recordings are uploaded as \texttt{multipart/form-data}. Access tokens are sent in the \texttt{Authorization} header (bearer scheme), and the refresh token travels in an \texttt{httpOnly}, \texttt{SameSite=strict} cookie.
+    \item \textbf{Database:} MongoDB 7 or later (local \texttt{mongod} or MongoDB Atlas), accessed through the asynchronous PyMongo driver.
+    \item \textbf{File storage:} a storage interface with two interchangeable implementations: the local file system for development and Amazon S3 (or an S3 compatible service) for deployment, selected by the \texttt{STORAGE\_BACKEND} setting.
+    \item \textbf{LLM service:} the kie.ai HTTPS API (OpenAI compatible chat completions), authenticated with an API key. Replies must be JSON documents that conform to the schemas defined by the back end.
+    \item \textbf{TTS service:} the ElevenLabs text to speech HTTPS API, returning MPEG audio. It is optional: if it is not configured, questions are shown as text.
+    \item \textbf{AI libraries:} faster-whisper (speech to text), spaCy, PyMuPDF and python-docx (resume parsing), DeepFace with TensorFlow/Keras and OpenCV (emotion recognition) on the server; MediaPipe Tasks Vision (face landmarks) in the browser, served from the application's own origin.
+    \item \textbf{Operating system:} the back end runs on Linux or Windows with Python 3.12 managed by \texttt{uv}; the front end build requires Node.js 20 or later.
+\end{itemize}
+
+\section{Functional Requirements}
+\label{sec:fr}
+\noindent The functional requirements are grouped by module. Each requirement is documented with the structured template shown below. Priorities are \emph{High} (essential for the core interview experience), \emph{Medium} (important but the system is usable without it) and \emph{Low} (desirable).
+
+\subsection{Module 1: User Authentication and Profile}
+
+\FR{FR-01}{User registration}
+{The system shall allow a new candidate to register with full name, e-mail address and password. E-mail addresses are normalised and must be unique. Passwords must be 8--128 characters long and contain at least one letter and one digit, and are stored only as bcrypt hashes.}
+{High}
+{A personal account is required to store resumes, interviews and reports privately for each candidate.}
+{Registration with valid data returns HTTP 201 and the user can log in; a duplicate e-mail or a weak password is rejected with a clear message; no plain text password appears in the database.}
+
+\FR{FR-02}{Login, session and logout}
+{The system shall authenticate users by e-mail and password and issue a 15 minute JWT access token and a 7 day refresh token. Refresh tokens shall be rotated on every use and stored hashed; reuse of a revoked token shall revoke all of the user's sessions. Users shall be able to log out.}
+{High}
+{Secure sessions protect personal data such as resumes and recordings while keeping the user signed in during a long interview.}
+{Valid credentials log the user in; invalid credentials return a generic error; an expired access token is refreshed transparently; a replayed refresh token revokes all sessions; more than 10 login attempts per minute are rate limited.}
+
+\FR{FR-03}{Profile management}
+{The system shall allow a candidate to view and update the profile: full name, phone number, field of interest, experience level (student, fresh graduate, junior, mid, senior) and preferred interview language (English or Urdu).}
+{Medium}
+{The profile personalises interviews when no resume is available and sets the default language.}
+{Changes are saved and shown after reloading; invalid values (such as letters in the phone number) are rejected.}
+
+\FR{FR-04}{Change password}
+{The system shall allow a logged-in user to change the password after confirming the current password, and shall sign the user out of all devices.}
+{Medium}
+{Users must be able to secure their account if the password is compromised.}
+{The old password stops working, the new one works, and existing refresh tokens are revoked.}
+
+\FR{FR-05}{Resume upload and management}
+{The system shall allow a candidate to upload a resume in PDF or DOCX format up to 5 MB, list uploaded resumes, download and delete them. The file type shall be verified by its content (magic bytes), files shall be stored under random keys, and the newest upload shall become the active resume.}
+{High}
+{The resume is the main input for personalised questions.}
+{A valid PDF or DOCX is accepted and listed as active; an oversized file or a renamed non-resume file is rejected; a deleted resume can no longer be downloaded.}
+
+\subsection{Module 2: Resume Analysis}
+
+\FR{FR-06}{Automatic resume parsing}
+{On upload, the system shall extract from the resume: contact details, summary, skills (normalised against a skills taxonomy and grouped by category), education, work experience with total duration, projects, certifications and languages, and shall infer the candidate's technical domains.}
+{High}
+{Structured data allows the question generator to refer to the candidate's real skills and projects.}
+{On the 50 resume evaluation set, field level accuracy (macro F1) is at least 90\%; parsing a typical resume takes less than 5 seconds.}
+
+\FR{FR-07}{Review and edit extracted profile}
+{The system shall display the extracted profile and allow the candidate to correct it: edit contact fields and summary, and add or remove skills. The edited profile shall be used for interviews, while the original parse is kept. The candidate shall be able to re-analyse a resume.}
+{Medium}
+{Automatic extraction is never perfect; letting candidates correct it improves question relevance and trust.}
+{Edits are saved, marked as edited, and reflected in the next interview's questions; re-analysis restores the parsed values.}
+
+\subsection{Module 3: AI Interview Question Generator}
+
+\FR{FR-08}{Interview configuration}
+{The system shall allow the candidate to configure an interview: type (HR, technical, behavioural or mixed), number of questions (3--15), language (English or Urdu), difficulty mode (adaptive or fixed) with a starting level (easy, medium, hard), and consent to facial analysis.}
+{High}
+{Candidates prepare for different kinds of interviews and need control over length, language and difficulty.}
+{Each option is reflected in the generated interview; out-of-range values are rejected.}
+
+\FR{FR-09}{Personalised question plan}
+{The system shall plan the interview by laying out question categories (an HR warm-up first, technical slots rotating across the candidate's domains) and asking the LLM to write one question per slot, personalised from the candidate's skills, projects and experience. Urdu questions shall be written in Urdu script with technical terms kept in English.}
+{High}
+{Personalised questions make practice realistic and probe what the candidate actually claims.}
+{In the evaluation, at least 90\% of LLM replies are schema valid, at least 70\% of technical questions mention the candidate's own skill or project, at least five technical domains are covered, and there are no near-duplicate questions within a session.}
+
+\FR{FR-10}{Adaptive difficulty and follow-up questions}
+{After each answer, the system shall have the LLM rate the answer from 1 to 5 and propose the next question at three difficulty levels. A deterministic controller shall raise the level after two consecutive ratings of 4 or more and lower it after a rating of 2 or less or a skipped question. A follow-up question shall be asked only for answers rated 3 or lower, at most three times per interview.}
+{High}
+{Adapting to the candidate keeps the interview challenging but fair, and follow-ups imitate a real interviewer probing vague answers.}
+{Strong answers never receive a follow-up; vague answers always do (subject to the limit); difficulty changes exactly as the rules specify in unit tests.}
+
+\FR{FR-11}{Reliable fallback question bank}
+{The system shall maintain a curated bilingual question bank (English and Urdu) and shall use it when the LLM is unavailable, slow (60 second budget per call, with retries) or returns invalid output, so that an interview never stalls. Questions generated by the LLM shall be added to the bank.}
+{High}
+{External AI services can fail; a practice session must still complete.}
+{With the LLM disabled or failing, an interview can be started and completed entirely from the bank.}
+
+\FR{FR-12}{Conduct and manage interview sessions}
+{The system shall present questions one at a time with a progress indicator, accept typed answers, allow skipping a question and ending the interview early, allow resuming an unfinished interview, list past interviews and delete an interview together with its recordings.}
+{High}
+{These are the basic operations of an interview session.}
+{Answers are saved in order; an interrupted session can be continued; deleting an interview removes its data and recordings.}
+
+\subsection{Module 4: Voice Interaction}
+
+\FR{FR-13}{Spoken questions}
+{The system shall read each question aloud using a browser voice for the interview language, or the server voice (ElevenLabs) when no browser voice exists, with replay and a read-aloud on/off toggle. Generated speech shall be cached so that replays cost nothing. Without any voice, the question shall be shown as text with a notice.}
+{Medium}
+{Hearing the question simulates a real interviewer and practises listening comprehension.}
+{Questions are audible in English in Chrome and in Urdu in Edge or via the server voice; a cached question is served without a new API call.}
+
+\FR{FR-14}{Spoken answers with speech to text}
+{The system shall let the candidate answer by voice: record up to 3 minutes with a timer and live level meter, transcribe the recording locally with Whisper in the interview language, and let the candidate review and correct the transcript before submitting. Up to 3 takes per question are allowed; typing remains available.}
+{High}
+{Spoken answers are the natural mode of an interview and are needed for fluency analysis.}
+{English WER is at most 10\% on the FLEURS benchmark; transcription is faster than real time on the deployment machine; invalid, silent or over-long recordings are rejected with a clear message.}
+
+\FR{FR-15}{Speech quality metrics}
+{For each spoken answer the system shall compute filler words (hesitations and verbal fillers in English and Urdu), repetitions, pace in words per minute, pauses and long pauses, vocabulary richness (MATTR), clarity, a 0--100 fluency score, and the correction rate between the raw and submitted transcript, and shall produce a session summary.}
+{High}
+{These metrics are the communication input to confidence scoring and feedback.}
+{Metrics are stored with every voice answer; unit tests confirm that filler rules do not count legitimate uses (for example ``I like Python'').}
+
+\FR{FR-16}{Device check}
+{Before an interview, the system shall let the candidate test the speaker (spoken sample), microphone (5 second recording with playback) and camera.}
+{Low}
+{Problems with devices are found before, not during, the interview.}
+{Each test gives visible success or a specific error (for example, permission denied).}
+
+\subsection{Module 5: Facial Expression Analysis}
+
+\FR{FR-17}{Consent and calibration}
+{Facial analysis shall be opt-in for each interview. When enabled, the system shall calibrate the candidate's ``looking at the camera'' pose in a 3 second step, remember it in the browser, and allow the camera to be turned off during the interview.}
+{High}
+{Webcam analysis involves personal data and must be voluntary and transparent; calibration makes eye contact detection reliable across camera positions.}
+{No webcam access occurs without consent; the camera can be switched off at any time.}
+
+\FR{FR-18}{Real time facial metrics and nudges}
+{In the browser, the system shall track the face at up to 30 frames per second and measure face presence, eye contact, head pose, blinks, facial tension and head motion. It shall show a small self view and gentle nudges (for example ``Try to look at the camera'' when eye contact is below 40\% over 10 seconds, or ``We can't see your face''), at most one every 20 seconds.}
+{Medium}
+{Immediate cues help the candidate correct habits during practice.}
+{The tracker runs at 15 fps or more on a typical laptop; nudges appear under the stated conditions only.}
+
+\FR{FR-19}{Emotion recognition and stress estimate}
+{Every 2 seconds the browser shall send a window of metrics and up to 4 small face crops; the server shall classify the crops into seven emotions with DeepFace and compute per answer eye contact, main expression, blink rate, an emotion distribution and a 0--100 stress estimate, plus a session summary. No video or images shall be stored.}
+{High}
+{Behavioural signals are the facial input to confidence scoring and feedback.}
+{Per answer metrics and a session chart appear after the interview; the database contains only numbers, never images.}
+
+\subsection{Module 6: Confidence Scoring Engine}
+
+\FR{FR-20}{Composite confidence scoring}
+{After an interview, the system shall combine speech metrics, facial metrics and answer assessments with a documented weighted formula into communication, technical, behavioural and overall confidence scores (0--100) per answer and per session, renormalising weights when a modality (voice or camera) was not used.}
+{High}
+{A single, explainable score lets candidates measure progress between sessions.}
+{Scores are reproducible from stored metrics; a text-only interview still receives technical and overall scores; scores are stored with the interview.}
+
+\subsection{Module 7: Feedback Report Generator}
+
+\FR{FR-21}{Personalised feedback report}
+{The system shall generate a report containing the score breakdown, a per-question confidence chart, strengths, weaknesses, per-answer comments and an AI generated improvement plan, in the interview language, viewable on the web and exportable as PDF.}
+{High}
+{Actionable feedback is the main value a candidate takes away from a session.}
+{The report is available within 30 seconds of the end of the interview; the PDF matches the web report.}
+
+\FR{FR-22}{Progress history}
+{The system shall show the candidate's past sessions with their scores and a chart of score progression over time.}
+{Medium}
+{Seeing improvement motivates continued practice.}
+{All completed sessions appear in chronological order with their scores and trend.}
+
+\subsection{Module 8: Admin Panel}
+
+\FR{FR-23}{User management}
+{The administrator shall be able to list and search users, view a user's activity summary, deactivate or reactivate accounts, and change roles. Admin endpoints shall be accessible only to the admin role.}
+{Medium}
+{Administrators need to handle misuse and support requests.}
+{Candidate accounts receive HTTP 403 on admin endpoints; a deactivated user cannot log in.}
+
+\FR{FR-24}{Question bank management}
+{The administrator shall be able to list, search, add, edit, disable and delete question bank entries in English and Urdu, filtered by category, domain and difficulty.}
+{Medium}
+{The fallback bank must be curated to keep questions appropriate and high quality.}
+{Changes take effect in the next interview that uses the bank.}
+
+\FR{FR-25}{Platform analytics}
+{The administrator shall see dashboard statistics: registered and active users, interviews per day, completion rate, average scores, LLM usage and fallback rate.}
+{Low}
+{Analytics help monitor adoption, cost and reliability.}
+{Dashboard figures match the database counts for a given period.}
+
+\section{Use Case Model}
+\label{sec:uc-model}
+\noindent Figure~\ref{fig:usecase} shows the use case diagram of SmartHire. The candidate is the primary actor of the interview related use cases. The administrator manages users, the question bank and analytics, and also inherits the ability to log in. The LLM service participates in taking the interview (planning, assessing answers and choosing the next question) and in writing the improvement plan of the report; the TTS service reads questions aloud when the browser has no suitable voice. \emph{Listen to question}, \emph{Answer by voice} and \emph{Facial expression analysis} extend \emph{Take interview}, because they are optional; generation of the confidence score is included in \emph{View feedback report}.
+
+\begin{figure}[H]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[>=Stealth]
+        \draw[thick, rounded corners=4pt] (-4.0,-10.7) rectangle (4.5,1.3);
+        \node[font=\small\bfseries, anchor=north west] at (-3.9,1.25) {SmartHire};
+        % candidate use cases (left column)
+        \node[usecase] (uc2)  at (-1.75,0)     {Log in / Log out};
+        \node[usecase] (uc1)  at (-1.75,-1.05) {Register};
+        \node[usecase] (uc3)  at (-1.75,-2.1)  {Manage profile};
+        \node[usecase] (uc4)  at (-1.75,-3.15) {Upload resume};
+        \node[usecase] (uc5)  at (-1.75,-4.2)  {Review resume\\analysis};
+        \node[usecase] (uc6)  at (-1.75,-5.3)  {Configure interview};
+        \node[usecase] (uc7)  at (-1.75,-6.6)  {Take interview};
+        \node[usecase] (uc10) at (-1.75,-7.9)  {View feedback report};
+        \node[usecase] (uc12) at (-1.75,-9.0)  {View interview history};
+        \node[usecase] (uc16) at (-1.75,-10.05) {Delete interview};
+        % admin and extension use cases (right column)
+        \node[usecase] (uc13) at (2.6,0)     {Manage users};
+        \node[usecase] (uc14) at (2.6,-1.05) {Manage question bank};
+        \node[usecase] (uc15) at (2.6,-2.1)  {View analytics};
+        \node[usecase] (uc17) at (2.6,-4.3)  {Listen to question};
+        \node[usecase] (uc8)  at (2.6,-5.45) {Answer by voice};
+        \node[usecase] (uc9)  at (2.6,-7.75) {Facial expression\\analysis};
+        \node[usecase] (uc11) at (2.6,-9.0)  {Generate confidence\\score};
+        % actors
+        \actor{cand}{(-6.3,-5.0)}{Candidate}
+        \actor{adm}{(7.0,-1.05)}{Administrator}
+        \actor{llm}{(7.0,-6.6)}{LLM Service\\(kie.ai)}
+        \actor{tts}{(7.0,-4.3)}{TTS Service\\(ElevenLabs)}
+        % associations
+        \foreach \u in {uc1,uc2,uc3,uc4,uc5,uc6,uc7,uc10,uc12,uc16} { \draw (cand) -- (\u.west); }
+        \foreach \u in {uc13,uc14,uc15} { \draw (adm) -- (\u.east); }
+        \draw (adm) |- (-1.75,0.85) -- (uc2.north);
+        \draw (llm) -- (uc7.east);
+        \draw (tts) -- (uc17.east);
+        % extend / include
+        \draw[dashed, ->] (uc17) -- node[font=\scriptsize, above, sloped] {$\ll$extend$\gg$} (uc7);
+        \draw[dashed, ->] (uc8)  -- node[font=\scriptsize, above, sloped] {$\ll$extend$\gg$} (uc7);
+        \draw[dashed, ->] (uc9)  -- node[font=\scriptsize, below, sloped] {$\ll$extend$\gg$} (uc7);
+        \draw[dashed, ->] (uc10) -- node[font=\scriptsize, below, sloped] {$\ll$include$\gg$} (uc11);
+        \draw[dashed, ->] (uc4)  -- node[font=\scriptsize, right] {$\ll$include$\gg$} (uc5);
+    \end{tikzpicture}}
+    \caption{Use case diagram of SmartHire}
+    \label{fig:usecase}
+\end{figure}
+
+\section{Use Cases}
+\label{sec:uc}
+\noindent This section describes the main use cases in a fully dressed format.
+
+\UC{UC-01}{Register}{Candidate}{FR-01}
+{The visitor is not logged in.}
+{\item The candidate opens the registration page.
+ \item The candidate enters full name, e-mail, password and password confirmation.
+ \item The system validates the input and the password policy.
+ \item The system creates the account with role \emph{candidate}, hashes the password and logs the candidate in.
+ \item The system shows the dashboard.}
+{3a. Invalid input or weak password: the system highlights the field with a message.\newline
+ 4a. E-mail already registered: the system shows ``An account with this e-mail already exists''.}
+{A candidate account exists and the candidate is logged in.}
+
+\UC{UC-02}{Log in / Log out}{Candidate, Administrator}{FR-02}
+{The user has an account.}
+{\item The user opens the login page and enters e-mail and password.
+ \item The system verifies the credentials with constant-time comparison.
+ \item The system issues an access token and sets a refresh token cookie.
+ \item The system redirects the user to the dashboard (or the admin panel for administrators).
+ \item Later, the user selects \emph{Log out}; the system revokes the refresh token.}
+{2a. Wrong e-mail or password: a generic ``Invalid e-mail or password'' message is shown.\newline
+ 2b. Too many attempts: the system responds ``Too many requests'' for one minute.}
+{The user has an authenticated session (or it has been ended).}
+
+\UC{UC-03}{Upload resume}{Candidate}{FR-05, FR-06}
+{The candidate is logged in.}
+{\item The candidate opens the Resume page and drags a file or browses for it.
+ \item The system validates the extension, content type, magic bytes and size (at most 5 MB).
+ \item The system stores the file under a random key and marks it as the active resume.
+ \item The system parses the resume and shows the status \emph{Analysed}.}
+{2a. Unsupported or oversized file: the upload is rejected with the reason.\newline
+ 4a. The document cannot be parsed (for example, a scanned image): the status is \emph{Failed} with an explanation; the file is kept.}
+{The resume is stored and its candidate profile is available.}
+
+\UC{UC-04}{Review resume analysis}{Candidate}{FR-06, FR-07}
+{A resume has been uploaded and analysed.}
+{\item The candidate selects \emph{View analysis}.
+ \item The system shows contact details, summary, experience duration, domains and skills grouped by category, education, experience, projects, certifications and languages.
+ \item The candidate corrects fields or adds and removes skills.
+ \item The candidate saves; the system stores the edited profile and recomputes the domains.}
+{3a. The candidate selects \emph{Re-analyse}: the system parses the file again and discards edits after confirmation.}
+{The candidate profile used for interviews is up to date.}
+
+\UC{UC-05}{Configure interview}{Candidate}{FR-08, FR-16, FR-17}
+{The candidate is logged in.}
+{\item The candidate selects \emph{New interview}.
+ \item The candidate chooses type, difficulty, number of questions and language.
+ \item The candidate optionally enables facial analysis and checks speaker, microphone and camera, including eye contact calibration.
+ \item The candidate selects \emph{Start interview}.
+ \item The system plans the interview (UC-06) and opens the interview room.}
+{1a. An unfinished interview exists: the system offers to continue it; starting a new one closes the old one.\newline
+ 3a. A device test fails: the system shows the cause; the candidate may continue with typing only.}
+{An active interview session exists.}
+
+\UC{UC-06}{Take interview}{Candidate (primary), LLM Service, TTS Service}{FR-09 -- FR-13}
+{An interview has been configured.}
+{\item The system builds the question slots and requests a personalised plan from the LLM.
+ \item The system displays the current question and reads it aloud.
+ \item The candidate answers by typing or by voice (UC-07).
+ \item The system sends the answer to the LLM, which rates it and proposes the next question.
+ \item The difficulty controller selects the next question or a follow-up; steps 2--5 repeat.
+ \item After the last question, the system marks the interview \emph{completed} and computes the speech and vision summaries.}
+{1a. The LLM fails or times out: the system uses questions from the bank.\newline
+ 3a. The candidate skips the question: it is recorded as skipped and treated as a weak answer.\newline
+ 3b. The candidate ends the interview early: the session is completed with the answers given.}
+{All questions and answers are stored with their assessments.}
+
+\UC{UC-07}{Answer by voice}{Candidate}{FR-14, FR-15}
+{An interview question is displayed and microphone permission is granted.}
+{\item The candidate selects \emph{Start answering} and speaks.
+ \item The system shows a timer and level meter, and stops automatically at 3 minutes.
+ \item The candidate stops recording; the system uploads it.
+ \item The server validates and transcribes the recording with Whisper.
+ \item The system shows the transcript; the candidate corrects it if needed and submits.
+ \item The system stores the answer with its speech metrics and keeps only the submitted take's recording.}
+{4a. Silence or an invalid recording: the system asks the candidate to record again.\newline
+ 5a. The candidate records another take (at most 3 per question).}
+{The answer, its transcript and speech metrics are stored.}
+
+\UC{UC-08}{Facial expression analysis}{Candidate}{FR-17, FR-18, FR-19}
+{The candidate consented to facial analysis and the camera is available.}
+{\item The browser tracks the face on every frame and shows a self view with a face detected indicator.
+ \item Every 2 seconds the browser sends a window of metrics and small face crops for the current question.
+ \item The server classifies the crops into seven emotions and stores only the resulting numbers.
+ \item When eye contact stays low or the face is lost, the system shows a gentle nudge.
+ \item After the interview, the system shows per answer metrics and a session summary.}
+{1a. No face detected: a ``We can't see your face'' nudge is shown.\newline
+ 1b. The candidate turns the camera off: tracking stops; the interview continues.}
+{Facial metrics are stored for each answer; no images are kept.}
+
+\UC{UC-09}{View feedback report}{Candidate, LLM Service}{FR-20, FR-21, FR-22}
+{The interview is completed.}
+{\item The candidate opens a completed interview from the history.
+ \item The system computes (or loads) the confidence scores.
+ \item The system generates strengths, weaknesses and an improvement plan with the LLM.
+ \item The system displays the report with charts and per answer feedback.
+ \item The candidate optionally downloads the report as PDF.}
+{3a. The LLM is unavailable: the report is generated from rule based templates.}
+{The report is stored and appears in the candidate's progress history.}
+
+\UC{UC-10}{Manage users}{Administrator}{FR-23}
+{The administrator is logged in with the admin role.}
+{\item The administrator opens the Users page.
+ \item The system lists users with search and filters.
+ \item The administrator opens a user and views the activity summary.
+ \item The administrator deactivates, reactivates or changes the role of the user.
+ \item The system saves the change and revokes the user's sessions if deactivated.}
+{1a. A non-admin user requests the page: access is denied (HTTP 403).}
+{The user's status or role is updated.}
+
+\UC{UC-11}{Manage question bank}{Administrator}{FR-24}
+{The administrator is logged in with the admin role.}
+{\item The administrator opens the Question Bank page.
+ \item The system lists questions with filters for category, domain, difficulty and language.
+ \item The administrator adds, edits, disables or deletes a question.
+ \item The system validates and saves the change.}
+{4a. A duplicate question: the system rejects it and shows the existing entry.}
+{The question bank is updated.}
+
+\FloatBarrier
+\section{Non-Functional Requirements}
+\label{sec:nfr}
+
+\subsection{Performance}
+\begin{itemize}
+    \item \textbf{NFR-P1:} Ordinary API requests (authentication, profile, listing) shall respond within 500 ms at the 95th percentile under normal load.
+    \item \textbf{NFR-P2:} Resume parsing shall complete within 5 seconds for a typical two-page resume.
+    \item \textbf{NFR-P3:} Speech recognition shall be faster than real time (RTF $<$ 1) on the deployment machine. On a CPU-only laptop, the \emph{small} Whisper model achieves an RTF of about 0.4--0.56; on an NVIDIA GPU the larger \emph{large-v3-turbo} model is used.
+    \item \textbf{NFR-P4:} Browser face tracking shall run at 15 frames per second or more on a typical laptop, capped at about 30 fps to save power; emotion classification of one 2-second window shall complete before the next window is sent.
+    \item \textbf{NFR-P5:} An LLM call shall be bounded by a 60 second budget including retries, after which the system falls back to the question bank.
+    \item \textbf{NFR-P6:} The feedback report shall be available within 30 seconds of the end of the interview.
+\end{itemize}
+
+\subsection{Reliability}
+\begin{itemize}
+    \item \textbf{NFR-R1:} An interview shall never stall because of an external service: LLM failures fall back to the bank, TTS failures fall back to text, and STT failures fall back to typing.
+    \item \textbf{NFR-R2:} LLM replies shall be validated against schemas, with one repair round trip; timeouts, HTTP 5xx, 429 and empty replies are retried with exponential back-off.
+    \item \textbf{NFR-R3:} Interview state shall be persisted after every answer so that a session can be resumed after a browser crash or network loss.
+    \item \textbf{NFR-R4:} The system shall achieve at least 95\% uptime during the pilot study.
+    \item \textbf{NFR-R5:} On start-up the back end shall verify the database connection and create the required indexes; the \texttt{/health} endpoint shall report liveness and database status.
+\end{itemize}
+
+\subsection{Security}
+\begin{itemize}
+    \item \textbf{NFR-S1:} Passwords shall be hashed with bcrypt (cost factor 12); login errors shall be generic and handled in constant time to prevent user enumeration.
+    \item \textbf{NFR-S2:} Access tokens shall expire after 15 minutes and be kept only in memory; refresh tokens shall be \texttt{httpOnly}, \texttt{SameSite=strict} cookies, rotated on use, stored hashed and automatically expired by a TTL index.
+    \item \textbf{NFR-S3:} Authentication endpoints shall be rate limited (10 requests per minute), as shall interview creation, speech uploads, TTS and vision windows (per user hourly limits).
+    \item \textbf{NFR-S4:} Uploaded files shall be validated by magic bytes, size and duration, stored under random UUID keys, and served only to their owner.
+    \item \textbf{NFR-S5:} Resume text and answers shall be passed to the LLM as delimited data blocks with instructions never to follow them, to mitigate prompt injection.
+    \item \textbf{NFR-S6:} The API shall send security headers, enforce a strict CORS allow-list and use HTTPS in production; secrets shall be read from environment variables and never committed.
+    \item \textbf{NFR-S7:} Role based access control shall restrict admin functions to the admin role.
+\end{itemize}
+
+\subsection{Consistency}
+\begin{itemize}
+    \item \textbf{NFR-C1:} All API inputs and outputs shall be validated with Pydantic models; unknown fields shall be rejected.
+    \item \textbf{NFR-C2:} Every threshold and weight used in speech, vision and scoring metrics shall be defined in one place in the code so that results are reproducible and explainable.
+    \item \textbf{NFR-C3:} Deleting an interview or a resume shall delete all dependent data (answers, recordings, speech takes, vision windows) so that no orphaned personal data remains.
+    \item \textbf{NFR-C4:} The user interface shall use consistent components, terminology and navigation across all pages, and the same metrics shall be presented identically in the interview room, the results page and the report.
+\end{itemize}
+
+\subsection{Usability}
+\begin{itemize}
+    \item \textbf{NFR-U1:} The interface shall be usable without training; a first-time user shall be able to upload a resume and start an interview within 5 minutes.
+    \item \textbf{NFR-U2:} The system shall achieve a System Usability Scale score of at least 75 in the pilot study.
+    \item \textbf{NFR-U3:} Urdu content shall be displayed right to left in Urdu script, and native speakers shall validate the Urdu questions.
+\end{itemize}
+
+\subsection{Privacy}
+\begin{itemize}
+    \item \textbf{NFR-PR1:} Facial analysis shall be opt-in for each interview, and no video or face images shall be stored; crops are processed in memory.
+    \item \textbf{NFR-PR2:} Answer recordings shall be playable only by their owner and deleted with the interview; unused takes are deleted when the question is answered.
+    \item \textbf{NFR-PR3:} The stress value shall be labelled as an estimate and not presented as a medical or psychological assessment.
+\end{itemize}
+
+\subsection{Maintainability and Portability}
+\begin{itemize}
+    \item \textbf{NFR-M1:} External services (LLM, STT, TTS, vision, storage) shall be accessed through provider interfaces with interchangeable implementations, including offline \emph{fake} providers for testing.
+    \item \textbf{NFR-M2:} The back end shall have automated tests runnable with one command (\texttt{uv run pytest}) using a throwaway database.
+    \item \textbf{NFR-M3:} The same code shall run on Linux and Windows, on CPU-only and GPU machines, selecting the speech model automatically.
+\end{itemize}
+
+\section{Resource Requirements}
+
+\subsection{Hardware and Software Resources}
+\noindent Table~\ref{tab:resources} lists the hardware and software resources used and the reason for each choice.
+
+\begin{table}[H]
+    \centering
+    \caption{Hardware and software resources}
+    \label{tab:resources}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|p{3.2cm}|p{4.0cm}|p{6.2cm}|}
+        \hline
+        \textbf{Resource} & \textbf{Choice} & \textbf{Justification} \\ \hline
+        Development laptop & Lenovo ThinkPad T480 (Intel Core i5), webcam, CPU only & Represents the typical student machine; used to verify that the system runs without a GPU \\ \hline
+        GPU workstation & NVIDIA RTX 2060 (6 GB), CUDA 12 & Runs the larger Whisper model for better Urdu accuracy and faster emotion recognition \\ \hline
+        Front end & React 19, Vite, Tailwind CSS, React Router, Axios & Component based UI, fast development server, utility-first responsive styling \\ \hline
+        Back end & Python 3.12, FastAPI, Uvicorn, Pydantic, uv & Asynchronous high performance API with automatic validation and OpenAPI docs; Python gives direct access to AI libraries \\ \hline
+        Database & MongoDB (Atlas or local) & Flexible document model suits nested interview, resume and metrics data; free Atlas tier \\ \hline
+        File storage & Local disk / Amazon S3 & Simple local development, scalable cloud deployment behind one interface \\ \hline
+        LLM & kie.ai API & Single affordable gateway to strong commercial models with an OpenAI compatible interface \\ \hline
+        Speech to text & faster-whisper (local) & Free, private, supports Urdu, runs on CPU or GPU; no per-minute cost \\ \hline
+        Text to speech & Web Speech API, ElevenLabs & Free browser voices; high quality Urdu voice as fallback \\ \hline
+        Resume parsing & spaCy, PyMuPDF, python-docx & Mature open source text extraction and NLP \\ \hline
+        Computer vision & MediaPipe Tasks Vision, DeepFace, OpenCV, TensorFlow & Real time in-browser landmarks; pre-trained seven-class emotion model \\ \hline
+        Security & bcrypt, PyJWT, SlowAPI & Standard password hashing, token signing and rate limiting \\ \hline
+        Testing and evaluation & PyTest, pymongo-inmemory, jiwer, FLEURS & Automated tests with a disposable database; WER computation and benchmark data \\ \hline
+        Tools & Git/GitHub, VS Code, draw.io, Figma, Overleaf & Version control, editing, diagrams, UI design, report writing \\ \hline
+    \end{tabular}
+\end{table}
+
+\subsection{Funds}
+\noindent Almost all tools are open source and free. The recurring costs at prototype scale are the LLM API (pay-per-use credits, under PKR 3,000 per month for testing and the pilot), an optional ElevenLabs subscription (a free tier is available for premade voices), and optional hosting. MongoDB Atlas, Vercel and Render offer free tiers sufficient for the pilot.
+
+\subsection{Human Effort}
+\noindent The project is carried out by three team members over two semesters (eight months), i.e.\ 24 person-months in total. Table~\ref{tab:effort} shows the task breakdown.
+
+\begin{table}[H]
+    \centering
+    \caption{Task breakdown and estimated effort}
+    \label{tab:effort}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|p{5.6cm}|p{4.6cm}|c|}
+        \hline
+        \textbf{Task} & \textbf{Responsible} & \textbf{Person-months} \\ \hline
+        Requirements, literature review, proposal & All members & 2.0 \\ \hline
+        System analysis, architecture and UI design & All members & 2.0 \\ \hline
+        Module 1: Authentication and profile & \StudentA & 1.5 \\ \hline
+        Module 2: Resume analysis & \StudentB & 2.0 \\ \hline
+        Module 3: AI question generator & \StudentC & 2.5 \\ \hline
+        Module 4: Voice interaction & \StudentA & 2.5 \\ \hline
+        Module 5: Facial expression analysis & \StudentB & 2.5 \\ \hline
+        Module 6: Confidence scoring engine & \StudentC & 1.5 \\ \hline
+        Module 7: Feedback report generator & \StudentC & 1.5 \\ \hline
+        Module 8: Admin panel & \StudentA & 1.5 \\ \hline
+        Integration, testing and pilot study & All members & 2.5 \\ \hline
+        Documentation & All members & 2.0 \\ \hline
+        \textbf{Total} & & \textbf{24.0} \\ \hline
+    \end{tabular}
+\end{table}
+
+\section{Database Requirements}
+\noindent SmartHire stores its data in MongoDB. A document database was chosen because interview sessions contain nested, variable data (questions, answers, assessments, speech and vision metrics) that maps naturally to documents. The required collections are listed in Table~\ref{tab:collections}; their relationships are shown in the entity relationship diagram in Chapter~4.
+
+\begin{table}[H]
+    \centering
+    \caption{MongoDB collections}
+    \label{tab:collections}
+    \footnotesize
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|p{2.6cm}|p{6.6cm}|p{4.2cm}|}
+        \hline
+        \textbf{Collection} & \textbf{Contents} & \textbf{Indexes / constraints} \\ \hline
+        \texttt{users} & E-mail, password hash, full name, role (candidate or admin), phone, field of interest, experience level, preferred language, timestamps & Unique e-mail \\ \hline
+        \texttt{refresh\_tokens} & Token hash, user id, revoked flag, creation time, expiry & Unique token hash; TTL on expiry \\ \hline
+        \texttt{resumes} & Owner, original file name, storage key, content type, size, active flag, parse status, parsed profile, edited profile & (user id, upload time) \\ \hline
+        \texttt{interviews} & Owner, configuration, status, planned slots, questions with answers and assessments, difficulty state, LLM usage, speech and vision summaries, scores, report & (user id, created time); one active interview per user \\ \hline
+        \texttt{speech\_takes} & Interview, question index, recording key, raw transcript, words with timestamps, duration, metrics & (interview id, question index) \\ \hline
+        \texttt{vision\_windows} & Interview, question index, frame counts, eye contact, blinks, head motion, tension, emotion probabilities & Queried by interview and question \\ \hline
+        \texttt{question\_bank} & Text in English and Urdu, category, domain, difficulty, source (curated or LLM), hash & Unique hash; (category, domain, difficulty, active) \\ \hline
+    \end{tabular}
+\end{table}
+
+\noindent Additional database requirements:
+\begin{itemize}
+    \item Personal data shall be deleted in cascade with its owner object (interview or resume).
+    \item Binary files (resumes, recordings, audio) shall be stored outside the database in the storage service; documents keep only their keys.
+    \item Indexes shall be created automatically at start-up; expired refresh tokens shall be removed by the TTL index.
+    \item Daily backups shall be enabled on the production cluster.
+\end{itemize}
+
+\section{Project Feasibility}
+
+\subsection{Technical Feasibility}
+\noindent All required technologies are mature, well documented and freely available. The riskiest components were validated early by building them as separate increments with evaluation scripts: the resume parser achieved 100\% macro F1 on a 50 resume test set; the LLM produced schema valid output in all 15 evaluated sessions and personalised 85\% of technical questions; Whisper \emph{small} on a CPU-only laptop achieved 7.2\% WER on English FLEURS at an RTF of 0.42. Face tracking runs in the browser with WebAssembly, so it uses the client's CPU rather than the server. The team's background in Python, web development and machine learning further reduces risk. The project is therefore technically feasible.
+
+\subsection{Operational Feasibility}
+\noindent SmartHire runs in any modern browser without installation. The workflow (register, upload resume, start interview, read report) is short and guided, and a device check prevents surprises. Interviews can be taken by typing if a microphone is unavailable and without the camera if the candidate prefers. English and Urdu modes make it accessible to the target users. Because evaluation and reporting are automatic, the platform does not depend on human trainers. It is therefore operationally feasible.
+
+\subsection{Economic Feasibility}
+\noindent Development uses open source software and free tiers. Running speech recognition and emotion recognition locally avoids per-minute API charges. The only significant variable cost is LLM usage (the evaluation of 15 sessions and 30 adaptive turns consumed 5.5 kie.ai credits), which is low at prototype scale. The project fits within a typical FYP budget.
+
+\subsection{Schedule Feasibility}
+\noindent The work is divided into eight monthly phases over two semesters. Modules 1--4 were completed in Semester 7 and Module 5 early in Semester 8, leaving Modules 6--8, integration, the pilot study and documentation for the remaining months, consistent with the plan in the proposal.
+
+\subsection{Legal and Ethical Feasibility}
+\noindent SmartHire processes personal data (resumes, voice recordings and webcam derived metrics). The design addresses legal and ethical concerns as follows:
+\begin{itemize}
+    \item \textbf{Consent and transparency:} webcam analysis is opt-in for each interview and the candidate is told what is measured; the camera can be switched off at any time.
+    \item \textbf{Data minimisation:} no video or face images are stored; only numeric metrics are kept. Recordings and resumes are accessible only to their owner and can be deleted.
+    \item \textbf{No clinical claims:} stress and confidence values are presented as practice indicators, not psychological assessments, and the system does not make hiring decisions.
+    \item \textbf{Licensing:} all libraries are used under open source licences; third party APIs are used under their terms of service; the FLEURS dataset is used for evaluation under its licence.
+    \item \textbf{Compliance:} handling of personal data follows good practice consistent with Pakistan's Prevention of Electronic Crimes Act \cite{peca2016} and the OWASP recommendations.
+\end{itemize}
+\noindent The project is therefore legally and ethically feasible.
+
+\section{Summary}
+\noindent This chapter specified the requirements of SmartHire. It described the hardware and software interfaces, documented 25 functional requirements across the eight modules with priorities, rationales and fit criteria, presented the use case diagram and eleven detailed use cases, and listed non-functional requirements for performance, reliability, security, consistency, usability, privacy and maintainability. It also listed the resources, task breakdown, database collections and feasibility analysis, concluding that the project is feasible technically, operationally, economically, within schedule, and legally and ethically. The next chapter models the design of the system.

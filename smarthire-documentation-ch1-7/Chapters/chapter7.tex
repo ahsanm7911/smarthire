@@ -1,0 +1,19 @@
+\chapter{Chapter 07: Conclusion and Future Work}
+
+\section{Context}
+This chapter gives the overall conclusion of SmartHire and outlines its possible future developments. It highlights the achievements of the project, examines how well the system solves the problem defined in Chapter 1 and considers the enhancements that can extend its capabilities. The chapter also discusses the contribution of the proposed solution to interview preparation and the directions of its further development.
+
+\section{Conclusion}
+SmartHire is an intelligent mock interview system that helps students and fresh graduates prepare for job interviews in a realistic and personalised way. Many candidates have few opportunities to practise with an experienced interviewer, and most existing practice tools ask the same generic questions to everyone and give little useful feedback. SmartHire addresses these problems by reading the candidate's own resume and building every interview around it. The resume parser extracts the candidate's skills, education, experience and projects, and the candidate can review and correct the result. An LLM then writes HR, technical and behavioural questions about the candidate's own work, assesses every answer and asks a follow-up question when an answer is vague, while a deterministic controller adapts the difficulty to the candidate's performance. Candidates can answer by typing or by speaking, in English or in Urdu. Spoken answers are transcribed locally with Whisper, and the pace, filler words, pauses and fluency of each answer are measured, so the candidate learns not only what to say but also how to say it. A curated question bank and a fallback for every AI service ensure that an interview never stalls, even when a service is unavailable. Furthermore, the layered architecture, the RESTful API and the provider interfaces make the system secure, maintainable and easy to test, as shown by the automated test suite and the test cases of Chapter 6. In summary, this project shows how natural language processing, large language models and speech recognition can be combined into a practical, affordable and accessible tool that builds the confidence of candidates before real interviews.
+
+\section{Future Work}
+Although SmartHire achieves its core objectives, several enhancements can be added to further improve its functionality and the experience of its users. Some potential future improvements are listed below:
+
+\begin{itemize}
+    \item \textbf{Facial Expression Analysis:} The webcam can be used, with the candidate's consent, to track eye contact, head pose and blinks in the browser and to classify facial emotions on the server, so that non-verbal behaviour is also assessed.
+    \item \textbf{Confidence Scores and Feedback Report:} The speech metrics, facial metrics and answer assessments can be combined into explainable confidence scores, with a detailed report of strengths, weaknesses and an improvement plan that can be exported as a PDF.
+    \item \textbf{Admin Panel:} Administrators can be given tools to manage users and the question bank in English and Urdu, together with a dashboard that summarises the usage of the platform.
+\end{itemize}
+
+\section{Summary}
+This chapter presented the conclusion and the future scope of SmartHire. The project successfully demonstrated a personalised, AI-based mock interview system that helps candidates practise and improve their interview performance.

@@ -1,0 +1,68 @@
+\chapter{Chapter 02: Background and Existing Work}
+
+\section{Context}
+This chapter presents the background and literature review of the proposed project by examining the concepts, studies and technologies related to AI-based interview preparation. It discusses the technological and theoretical foundations upon which SmartHire is developed. The chapter also reviews existing systems, highlighting their strengths and limitations, and provides a comparison between these systems and the proposed solution.
+
+\section{Background Study}
+The background study explains how interview preparation has evolved from fixed question lists and human mock interviews towards intelligent systems that personalise questions and analyse the candidate's behaviour. Advances in natural language processing, speech recognition and computer vision now allow a computer to read a resume, ask relevant questions, listen to the answers and observe non-verbal cues. Here below are the concepts and studies relating to our system:
+
+\subsection{Mock Interviews and Automated Interview Assessment}
+A mock interview is a simulated job interview used for practice. Employers usually combine three kinds of questions: \textbf{HR questions} assess motivation, background and fit with the organisation; \textbf{technical questions} assess the skills, tools and projects claimed by the candidate; and \textbf{behavioural questions} ask for past situations, which candidates are expected to answer using the STAR structure (\emph{Situation, Task, Action, Result}). Suen \emph{et al.} \cite{suen2020intelligent} developed an AI-based asynchronous video interview agent that predicts communication skill and perceived personality traits from recorded interviews, showing that automated assessment can approximate human raters.
+
+\subsection{Resume Parsing and Named Entity Recognition}
+Resume parsing converts an unstructured document (PDF or DOCX) into structured data. It involves text extraction, section segmentation (detecting headings such as Education, Experience, Projects and Skills) and information extraction within each section. Information extraction uses Named Entity Recognition (NER), which labels spans of text as organisations, dates and locations, together with a skills taxonomy and pattern rules for e-mail addresses, phone numbers, date ranges and degrees. spaCy is a widely used industrial NLP library that provides tokenisation and pre-trained NER pipelines \cite{honnibal2020spacy}.
+
+\subsection{Large Language Models and Adaptive Questioning}
+A Large Language Model (LLM) is a neural network trained on very large text corpora that performs new tasks from a natural language instruction, called a \emph{prompt}, and a few examples \cite{brown2020language}. LLMs can write interview questions personalised to a resume and judge the quality of an answer. Reliable systems ask the model to reply in strict JSON, validate the reply against a schema and place untrusted resume text inside delimited data blocks to prevent \emph{prompt injection}; a curated question bank is used when the API is unavailable. Adaptive testing then adjusts the difficulty of the next question to the candidate's performance: SmartHire moves one level up after two consecutive strong answers (rating $\geq 4$ out of 5), one level down after a weak or skipped answer (rating $\leq 2$), and asks a follow-up question when an answer is vague.
+
+\subsection{Speech Recognition and Fluency Analysis}
+Automatic Speech Recognition (ASR) converts spoken audio into text. Whisper is a transformer-based multilingual ASR model trained on 680,000 hours of weakly supervised audio, which supports both English and Urdu \cite{radford2023whisper}; faster-whisper runs it efficiently on an ordinary CPU. ASR accuracy is measured with the Word Error Rate:
+\begin{equation}
+    \mathrm{WER} = \frac{S + D + I}{N}
+\end{equation}
+where $S$, $D$ and $I$ are the numbers of substituted, deleted and inserted words, and $N$ is the number of words in the reference transcript. The delivery of an answer is then quantified with \textbf{filler words} such as ``um'' and ``you know'', \textbf{speaking pace} in words per minute (about 110--160 is comfortable), \textbf{pauses} of two seconds or more, \textbf{repetitions} and \textbf{vocabulary richness}, which together form a fluency score.
+
+\subsection{Facial Expression and Stress Analysis}
+Face landmark detection locates a dense set of points on the face in each video frame. MediaPipe Face Landmarker \cite{lugaresi2019mediapipe} estimates 478 three-dimensional landmarks, including the irises, together with blendshape coefficients for expressions such as blinks and brow lowering, and runs in real time inside a web browser. From these outputs, head pose, eye contact (head and iris close to a calibrated ``looking at the camera'' pose), blink rate and facial tension are derived. Facial Emotion Recognition then classifies small face crops into seven emotions (angry, disgust, fear, happy, sad, surprise and neutral) using the pre-trained DeepFace model. Because stress cannot be measured directly from a webcam, SmartHire computes a transparent estimate (0--100) from these visible cues and presents it as an indicator for self-reflection, not as a clinical measure.
+
+\subsection{Multimodal Analysis and Confidence Scoring}
+Multimodal machine learning combines information from several modalities, such as text, audio and video, to obtain a more complete assessment than any single modality provides \cite{baltrusaitis2019multimodal}. In SmartHire, fusion is performed at the decision level by a transparent weighted scoring engine: speech metrics contribute mainly to a communication score, answer assessments to a technical score and facial metrics to a behavioural score, and the three are combined into an overall confidence score from 0 to 100.
+
+\section{Existing Systems}
+The review of existing systems helps in understanding the current solutions available for interview preparation. Examining these systems makes it possible to identify their strengths, limitations and the gaps that still exist in addressing the needs of students who want affordable, personalised practice. The following are some of the existing systems available in the market:
+
+\begin{itemize}
+    \item \textbf{Google Interview Warmup:}\\
+    Google Interview Warmup lets users answer common interview questions by voice, transcribes the answers and highlights frequently used words and talking points. It is free and simple, but its questions come from a fixed set per job field \cite{googlewarmup}.
+    \item \textbf{HireVue:}\\
+    HireVue is an enterprise video interviewing and assessment platform used by employers to screen candidates with recorded video interviews and game-based assessments. It is a hiring tool rather than a practice tool \cite{hirevue}.
+    \item \textbf{Big Interview:}\\
+    Big Interview combines video lessons with a mock interview tool in which candidates record answers to questions selected by industry and difficulty, with some AI feedback on delivery \cite{biginterview}.
+    \item \textbf{Yoodli:}\\
+    Yoodli is an AI speech coach that analyses recorded or live speech for filler words, pacing, word choice and eye contact, and offers interview role plays \cite{yoodli}.
+\end{itemize}
+
+\section{Proposed System}
+The proposed system, SmartHire, is a web-based AI interview simulator developed to give students realistic and personalised interview practice with detailed feedback. The system reads the candidate's resume and uses a large language model to generate HR, technical and behavioural questions about the candidate's own skills and projects, adapting the difficulty and asking follow-up questions according to the quality of each answer. Questions are read aloud, spoken answers are transcribed locally and analysed for fluency, and the webcam is used, with consent, to measure eye contact, facial emotions and an estimate of stress without storing any video. These signals are combined into transparent confidence scores and a feedback report. Furthermore, the proposed system supports both English and Urdu, runs in an ordinary browser on a typical laptop and is free for students, which removes the cost, language and hardware barriers of existing tools.
+
+\section{Comparison of Existing Systems and Proposed System}
+The comparison of existing systems with the proposed solution highlights the limitations of current interview preparation tools and demonstrates how SmartHire addresses these gaps. Table~\ref{tab:existing} presents a comparative overview of the reviewed systems, their limitations and the corresponding features of SmartHire.
+
+\begin{table}[H]
+    \centering
+    \setstretch{1}
+    \caption{Overview of Existing Interview Preparation Systems and the Proposed System}
+    \label{tab:existing}
+    \begin{tabular}{|p{3cm}|p{5.8cm}|p{5.8cm}|}
+        \hline
+        \textbf{System Name} & \textbf{Limitations} & \textbf{How SmartHire Addresses the Limitation} \\ \hline
+        Google Interview Warmup \cite{googlewarmup} & Fixed questions per job field; no resume personalisation, video analysis or scoring. & Generates questions from the candidate's resume and scores both content and delivery. \\ \hline
+        HireVue \cite{hirevue} & Recruiter-oriented paid hiring tool that gives candidates little or no feedback. & Designed for learners; every session ends with a detailed feedback report. \\ \hline
+        Big Interview \cite{biginterview} & Paid subscription; questions are not based on the resume; English only. & Free, resume-based questions in both English and Urdu. \\ \hline
+        Yoodli \cite{yoodli} & Strong delivery analytics but limited resume personalisation and no Urdu support. & Combines delivery analytics with resume-based adaptive questions and Urdu support. \\ \hline
+        Video Interview Agent \cite{suen2020intelligent} & Recruiter-oriented; limited emotion analysis; no real-time feedback or stress detection. & Gives candidates real-time nudges, emotion analysis and a stress estimate. \\ \hline
+    \end{tabular}
+\end{table}
+
+\section{Summary}
+This chapter reviewed the concepts behind AI-based interview preparation, including resume parsing, large language models, speech recognition and facial analysis. It examined existing systems to identify their strengths and limitations, and showed how SmartHire addresses them.

@@ -26,3 +26,16 @@ backend/eval/real/
 # Speech evaluation audio (fetch with: uv run python -m eval.speech fetch; real recordings contain voices)
 backend/eval/speech_data/
 backend/eval/speech_real/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.toc
+*.out
+*.lot
+*.lof
+*.blg
+*.bbl
+*.synctex.gz
+*.fdb_latexmk
+*.fls

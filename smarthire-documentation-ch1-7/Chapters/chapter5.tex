@@ -1,0 +1,386 @@
+\chapter{Chapter 05: Implementation}
+
+\section{Context}
+This chapter discusses the implementation details of SmartHire. It describes the technologies used to build the system, how the client and the server communicate, and how the main modules were implemented. The implementation focuses on the core capabilities of the system: secure authentication, resume upload and analysis, personalised interview generation with an LLM, adaptive difficulty, and spoken answers with speech analysis. Each module performs a specific task, and together they deliver a complete mock interview experience.
+
+\section{Implementation Overview}
+SmartHire is a web-based application with a React single page application on the client and a FastAPI application on the server. The back end is written in Python 3.12 and the front end in JavaScript with React 19, built with Vite and styled with Tailwind CSS. Structured data is stored in MongoDB through the asynchronous PyMongo driver, and uploaded files and recordings are stored on local disk or in Amazon S3. The system follows modern web development practices: every request is validated, every protected route requires a signed token, and every slow operation, such as resume parsing or transcription, runs in a worker thread so that the server stays responsive. The overall architecture is designed with maintainability, testability and performance in mind. A modular structure allows each component to be developed and tested independently, and every external service is hidden behind a small interface with an offline fake implementation, so the whole system can be run and tested without network access.
+
+\textbf{i) Web Service (RESTful API)}\\
+Figure~\ref{fig:webapi} illustrates the Web API architecture of SmartHire and shows the interaction between the client application, the API routers, the services, the providers and the database. The server exposes a versioned REST API under \textit{/api/v1}, with separate routers for authentication, users, resumes and interviews. The routers handle data operations such as creating, retrieving, updating and deleting records through the standard HTTP methods POST, GET, PATCH, PUT and DELETE, and exchange data in JSON. Request and response bodies are defined as Pydantic models, so invalid input is rejected with a clear error before it reaches the business logic. The routers only translate HTTP requests into calls to the \textbf{Services}, which hold the business logic of each module. The services, in turn, reach external or heavy dependencies only through the \textbf{Providers}: the LLM client, the speech recogniser, the text-to-speech client and the storage backend. This layered design improves maintainability and makes each part easy to replace or test.
+
+\begin{figure}[H]
+    \centering
+    \framedfig{\textwidth}{%
+    \begin{tikzpicture}[font=\small, >=latex,
+        box/.style={draw, thick, fill=blue!5, rounded corners=2pt, align=center, minimum height=1.3cm, minimum width=2.7cm}]
+        \node[box] (client) at (0,0) {React Client\\(Browser)};
+        \node[box] (api) at (6.6,0) {FastAPI Routers\\(/api/v1)};
+        \node[box] (svc) at (10.6,0) {Services\\(business logic)};
+        \node[box] (prov) at (14.6,0) {Providers\\(interfaces)};
+        \node[draw, thick, cylinder, shape border rotate=90, aspect=0.25, fill=blue!5, minimum height=1.4cm, minimum width=2.4cm, align=center] (db) at (10.6,-2.9) {MongoDB};
+        \node[box, align=center] (ext) at (14.6,-2.9) {kie.ai LLM, Whisper,\\ElevenLabs, Storage};
+        \draw[->, thick] ([yshift=6pt]client.east) -- node[above]{HTTP request + JWT} ([yshift=6pt]api.west);
+        \draw[->, thick] ([yshift=-6pt]api.west) -- node[below]{JSON response} ([yshift=-6pt]client.east);
+        \draw[<->, thick] (api) -- (svc);
+        \draw[<->, thick] (svc) -- (prov);
+        \draw[<->, thick] (svc) -- (db);
+        \draw[<->, thick] (prov) -- (ext);
+    \end{tikzpicture}}
+    \caption{Web API Architecture of SmartHire}
+    \label{fig:webapi}
+\end{figure}
+
+\textbf{ii) User Interface}\\
+The user interface of SmartHire is developed with React, React Router and Tailwind CSS to provide a responsive and consistent experience on desktops, tablets and mobile devices. React components structure the pages, React Router handles navigation between them, and protected routes redirect a visitor who is not signed in to the login page. The interface is designed with a strong focus on usability: forms are validated as the user types, long operations show a progress indicator, and every error is explained in plain language. During an interview, the browser records the candidate's voice with the MediaRecorder API, reads each question aloud with the browser's speech synthesis or with the server's voice, and shows the transcript of a spoken answer so that the candidate can correct it before submitting it. Overall, the user interface supports a smooth interaction between the candidate and the system while keeping the interview free of distractions.
+
+\textbf{iii) Functionality}\\
+The web application communicates with the back end through the RESTful API to perform all operations. User activities such as registration, sign in, resume upload, interview configuration and answering are sent to the server as HTTP requests by a shared Axios client. This client attaches the short-lived access token to every request and, when the token expires, renews it once with the refresh token stored in an HTTP-only cookie and repeats the request. The server processes each request, applies the business rules and performs the required database operations. The system is also integrated with three AI services: an LLM accessed through kie.ai writes the interview questions and assesses the answers, faster-whisper transcribes spoken answers locally on the server, and ElevenLabs reads questions aloud in languages for which the browser has no voice. Each integration has a fallback, so the interview continues even when a service is unavailable.
+
+\section{Modules of the System}
+SmartHire is organised into several functional modules to ensure a clear organisation, scalability and maintainability of the application. Each module is responsible for a specific set of operations, and together they provide the overall functionality of the system. The modular architecture allows each component to be developed, tested and maintained independently without affecting the other parts of the application. This approach improves code reuse, simplifies debugging and makes future enhancements easier. Furthermore, the separation of responsibilities among modules keeps the business logic easy to follow and the system reliable. The following sections describe the implementation of the major modules of SmartHire, each with a short extract of its source code.
+
+\subsection{User Authentication \& Authorization Module}
+The implementation of the User Authentication and Authorization Module is shown in Code~\ref{code:auth}. The code verifies the user's credentials against the stored password hash and renews a session by rotating its refresh token.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of User Authentication and Authorization Module}, label={code:auth}]
+async def authenticate(email: str, password: str) -> dict:
+    user = await get_db().users.find_one({"email": email})
+    if user is None:
+        dummy_verify(password)  # equal timing: account existence is not leaked
+        raise AuthError("Invalid email or password")
+    if not verify_password(password, user["password_hash"]):
+        raise AuthError("Invalid email or password")
+    return user
+
+async def rotate_refresh_token(refresh_token: str) -> IssuedTokens:
+    db = get_db()
+    token_hash = hash_token(refresh_token)
+    now = datetime.now(UTC)
+    # Atomically claim the token so two refreshes cannot both succeed.
+    claimed = await db.refresh_tokens.find_one_and_update(
+        {"token_hash": token_hash, "revoked": False,
+         "expires_at": {"$gt": now}},
+        {"$set": {"revoked": True, "revoked_at": now}},
+    )
+    if claimed is None:
+        existing = await db.refresh_tokens.find_one({"token_hash": token_hash})
+        if existing is not None and existing.get("revoked"):
+            await revoke_all_for_user(existing["user_id"])  # token reuse
+        raise AuthError("Session expired, please log in again")
+    user = await db.users.find_one({"_id": claimed["user_id"]})
+    return await issue_tokens(user)
+\end{lstlisting}
+
+It demonstrates the implementation of sign in and session renewal. The \textit{authenticate} function looks up the account by e-mail and checks the password against its bcrypt hash. When the e-mail is unknown, a dummy hash is still verified, so the response time does not reveal whether an account exists, and the same message is returned in both cases. After a successful sign in, the server issues a short-lived JWT access token and a refresh token that is stored only as a hash. The \textit{rotate\_refresh\_token} function replaces the refresh token on every renewal. If an old token is presented again, it is treated as stolen and every session of that user is revoked, which limits the damage of a leaked token.
+
+\subsection{Profile Management Module}
+The implementation of the Profile Management Module is presented in Code~\ref{code:profile}. The module allows candidates to update their personal details and to change their password securely.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Profile Management Module}, label={code:profile}]
+async def update_profile(user: dict, data: UserUpdate) -> dict:
+    changes = data.model_dump(exclude_unset=True)
+    if not changes:
+        return user
+    changes["updated_at"] = datetime.now(UTC)
+    return await get_db().users.find_one_and_update(
+        {"_id": user["_id"]}, {"$set": changes},
+        return_document=ReturnDocument.AFTER)
+
+async def change_password(user: dict, current_password: str,
+                          new_password: str) -> None:
+    if not verify_password(current_password, user["password_hash"]):
+        raise AuthError("Current password is incorrect")
+    await get_db().users.update_one(
+        {"_id": user["_id"]},
+        {"$set": {"password_hash": hash_password(new_password),
+                  "updated_at": datetime.now(UTC)}})
+    # Log out every other session after a password change.
+    await revoke_all_for_user(user["_id"])
+\end{lstlisting}
+
+It illustrates profile updates and password changes. Only the fields sent by the client are changed, and the \textit{UserUpdate} model accepts only editable fields, so a user cannot change the role or the e-mail address through this request. A password is changed only after the current password has been verified, and the new password is stored as a bcrypt hash. All other sessions of the user are then signed out, so a person who knew the old password loses access immediately.
+
+\subsection{Resume Upload Module}
+The implementation of the Resume Upload Module is shown in Code~\ref{code:upload}. This module checks every uploaded file before it is stored, so that only genuine PDF and DOCX documents within the size limit are accepted.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Resume Upload Module}, label={code:upload}]
+def _sniff(data: bytes, ext: str) -> bool:
+    """Check real file content (magic bytes), not just the extension."""
+    if ext == ".pdf":
+        return data.startswith(b"%PDF-")
+    if ext == ".docx":
+        if not data.startswith(b"PK\x03\x04"):
+            return False
+        try:
+            with zipfile.ZipFile(BytesIO(data)) as z:
+                names = set(z.namelist())
+            return ("[Content_Types].xml" in names
+                    and "word/document.xml" in names)
+        except zipfile.BadZipFile:
+            return False
+    return False
+
+def validate_resume(filename: str | None, data: bytes,
+                    max_bytes: int) -> tuple[str, str]:
+    if not filename:
+        raise ResumeValidationError("A file name is required.")
+    ext = PurePath(filename).suffix.lower()
+    if ext not in ALLOWED:
+        raise ResumeValidationError("Only PDF and DOCX files are allowed.")
+    if len(data) == 0:
+        raise ResumeValidationError("The file is empty.")
+    if len(data) > max_bytes:
+        raise ResumeValidationError("File is too large.")
+    if not _sniff(data, ext):
+        raise ResumeValidationError(
+            "File content does not match a valid PDF or DOCX document.")
+    return ext, ALLOWED[ext]
+\end{lstlisting}
+
+It demonstrates how an upload is validated. The extension, the size and the actual content of the file are all checked: a PDF must start with the PDF signature, and a DOCX file must be a ZIP archive that contains the parts of a Word document. A renamed executable or image is therefore rejected even if its extension is correct. Accepted files are saved under a random, server-generated name, and the newest upload becomes the candidate's active resume.
+
+\subsection{Resume Parsing \& Analysis Module}
+The implementation of the Resume Parsing and Analysis Module is presented in Code~\ref{code:parse}. This module extracts a structured candidate profile from the text of the resume.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Resume Parsing and Analysis Module}, label={code:parse}]
+def parse_resume(data: bytes, ext: str) -> CandidateProfile:
+    lines = extract_lines(data, ext)
+    char_count = sum(len(ln.text) for ln in lines)
+    if char_count < MIN_TEXT_CHARS:
+        raise ParseError("No readable text was found. Scanned or "
+                         "image-only resumes are not supported.")
+    secs = split_sections(lines)
+    skills = extract_skills(secs)
+    experience, months = extract_experience(secs.get("experience"))
+    return CandidateProfile(
+        contact=extract_contact(secs, lines),
+        skills=skills,
+        education=extract_education(secs.get("education")),
+        experience=experience,
+        projects=extract_projects(secs.get("projects")),
+        certifications=extract_certifications(secs.get("certifications")),
+        languages=extract_languages(secs.get("languages")),
+        total_experience_months=months,
+        domains=infer_domains(skills),
+    )
+\end{lstlisting}
+
+It demonstrates the parsing pipeline. The text and its layout are read with PyMuPDF for PDF files and python-docx for DOCX files, and the lines are grouped into sections such as skills, education, experience and projects by recognising their headings. Dedicated extractors then read each section: skills are matched against a curated taxonomy of more than 200 skills with their aliases, dates are normalised to calculate the total experience, and spaCy's named entity recogniser helps to identify names and organisations. The detected skills are finally mapped to domains such as web development or data science. The result is shown to the candidate, who can correct it before it is used to personalise interviews.
+
+\subsection{Interview Engine Module}
+The implementation of the Interview Engine Module is shown in Code~\ref{code:engine}. This module plans a new interview session from the candidate's profile and falls back to the question bank when the LLM is unavailable.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Interview Engine Module}, label={code:engine}]
+async def start_session(user: dict, config: InterviewConfig) -> dict:
+    candidate = await resume_service.get_candidate_profile(user)
+    brief = build_brief(candidate, user)
+    if config.type in ("technical", "mixed") and not brief.get("domains"):
+        raise InterviewError("Technical questions need your skills.")
+    slots = _slots(config, brief)
+    plan = None
+    llm = get_llm()
+    if llm is not None:
+        try:
+            out, results = await complete_json(
+                llm, plan_messages(brief, slots, config.start_difficulty,
+                                   config.language), PlanOut, check=check)
+            plan = [{**s, "topic": o.topic, "anchor": o.anchor,
+                     "planned": o.question, "source": "llm",
+                     "difficulty": config.start_difficulty}
+                    for s, o in zip(slots, out.slots, strict=True)]
+        except LLMError as e:
+            logger.warning("Plan failed (%s); using the bank", e.kind)
+    if plan is None:
+        plan = await _bank_plan(slots, config)
+    state = DifficultyState.start(config.start_difficulty,
+                                  config.difficulty_mode == "adaptive")
+\end{lstlisting}
+
+It illustrates how an interview is started. A short brief of the candidate's skills, projects and experience is built from the reviewed resume profile, and the interview is divided into slots according to the chosen type (HR, technical, behavioural or mixed) and length. The LLM writes one question for each slot, anchored to the candidate's own skills and projects, in English or Urdu. If the LLM cannot be reached or its reply is unusable, the questions are taken from the curated question bank instead, so an interview never stalls. The session, its plan and its difficulty state are then saved in MongoDB.
+
+\subsection{LLM Integration Module}
+The implementation of the LLM Integration Module is presented in Code~\ref{code:llm}. This module obtains replies from the LLM in a structured form that the rest of the system can rely on.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of LLM Integration Module}, label={code:llm}]
+async def complete_json(llm: LLMClient, messages: list[Message],
+                        model: type[T], *, check=None):
+    """Call the LLM and validate the reply; one repair round-trip."""
+    results: list[LLMResult] = []
+    convo = list(messages)
+    for attempt in range(2):
+        res = await llm.complete(convo)
+        results.append(res)
+        obj, problem = _problem(res.text, model)
+        if obj is not None and check is not None:
+            problem = check(obj)
+        if problem is None and obj is not None:
+            return obj, results
+        if attempt == 0:
+            convo += [
+                {"role": "assistant", "content": res.text[:6000]},
+                {"role": "user", "content": f"That reply is unusable: "
+                 f"{problem}. Reply again with ONLY the corrected JSON."},
+            ]
+    raise LLMError("bad_output", f"model output unusable: {problem}")
+\end{lstlisting}
+
+It demonstrates how the model's replies are validated. The prompt asks the model to answer with a JSON object, and the reply is parsed and validated against a Pydantic schema. Additional checks, such as whether a question is written in the requested language, can be passed in by the caller. If the reply is not valid, the model is told exactly what was wrong and is asked once to correct it. If the second reply is still unusable, an error is raised and the caller uses its fallback, such as the question bank.
+
+\subsection{Adaptive Difficulty Module}
+The implementation of the Adaptive Difficulty Module is shown in Code~\ref{code:difficulty}. This module decides whether the next question should be easier, at the same level or harder.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Adaptive Difficulty Module}, label={code:difficulty}]
+@dataclass
+class DifficultyState:
+    level: int = 1          # 0 = easy, 1 = medium, 2 = hard
+    streak: int = 0
+    adaptive: bool = True
+
+    def update(self, quality: int | None) -> str:
+        """Feed the quality of the last answer (None = skipped)."""
+        if not self.adaptive:
+            return "same"
+        q = 1 if quality is None else quality
+        before = self.level
+        if q <= 2:
+            self.level = max(0, self.level - 1)
+            self.streak = 0
+        elif q >= 4:
+            self.streak += 1
+            if self.streak >= 2:
+                self.level = min(2, self.level + 1)
+                self.streak = 0
+        else:
+            self.streak = 0
+        if self.level == before:
+            return "same"
+        return "harder" if self.level > before else "easier"
+\end{lstlisting}
+
+It illustrates the deterministic rule used to adapt the interview. After every answer, the LLM rates its quality from 1 to 5. Two strong answers in a row, with a quality of 4 or more, move the interview one level up, while a weak answer with a quality of 2 or less, or a skipped question, moves it one level down. In fixed mode the level chosen by the candidate is kept for the whole interview. Because the rule is simple and deterministic, the behaviour of the interview is predictable and easy to test.
+
+\subsection{Speech Recognition Module}
+The implementation of the Speech Recognition Module is presented in Code~\ref{code:stt}. This module transcribes a recorded answer on the server with faster-whisper and returns the words with their timings.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Speech Recognition Module}, label={code:stt}]
+def _transcribe_sync(self, audio: np.ndarray, language: Language):
+    self.load()
+    segments, _info = self._model.transcribe(
+        audio,
+        language=language,
+        beam_size=self._engine["beam_size"],
+        word_timestamps=True,
+        vad_filter=True,
+        condition_on_previous_text=False,
+        initial_prompt=DISFLUENT_PROMPT.get(language),
+    )
+    words, texts = [], []
+    for seg in segments:
+        texts.append(seg.text.strip())
+        for w in seg.words or []:
+            if w.word.strip():
+                words.append(Word(w.word.strip(), round(w.start, 2),
+                                  round(w.end, 2), round(w.probability, 3)))
+    return Transcript(text=" ".join(t for t in texts if t).strip(),
+                      words=words, language=language,
+                      duration_s=round(len(audio) / SAMPLE_RATE, 2))
+\end{lstlisting}
+
+It demonstrates how a spoken answer is turned into text. The recording is decoded to 16 kHz mono audio and transcribed in a worker thread, so that other requests are not blocked. The model and its precision are chosen from the available hardware: the \textit{small} model with 8-bit integers on a CPU-only machine, and the more accurate \textit{large-v3-turbo} model on an NVIDIA GPU, with no change to the code. Word timestamps and probabilities are kept for the speech analysis, and a prompt containing hesitations makes Whisper keep fillers such as ``um'' and ``uh'' instead of silently removing them.
+
+\subsection{Speech Analysis Module}
+The implementation of the Speech Analysis Module is shown in Code~\ref{code:metrics}. This module combines the delivery metrics of a spoken answer into a fluency score from 0 to 100.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Speech Analysis Module}, label={code:metrics}]
+WEIGHTS = {"pace": 0.25, "fillers": 0.30, "pauses": 0.20,
+           "repetitions": 0.10, "clarity": 0.15}
+
+if n_words >= MIN_WORDS_FOR_SCORE:
+    comp = {
+        "fillers": _linear(weighted_fillers / n_words * 100, FILLER_RATE_ZERO),
+        "repetitions": _linear(reps / n_words * 100, REPETITIONS_PER_100_ZERO),
+    }
+    if wpm is not None:
+        comp["pace"] = pace_score(wpm, language)
+    if minutes > 0:
+        comp["pauses"] = _linear(len(long_pauses) / max(minutes, 0.25),
+                                 LONG_PAUSES_PER_MIN_ZERO)
+    if clarity is not None:
+        lo, hi = CLARITY_RANGE
+        comp["clarity"] = max(0.0, min(1.0, (clarity - lo) / (hi - lo)))
+    total_w = sum(WEIGHTS[k] for k in comp)
+    m["fluency_score"] = round(
+        sum(WEIGHTS[k] * v for k, v in comp.items()) / total_w * 100)
+\end{lstlisting}
+
+It demonstrates the documented formula behind the fluency score. The word timings are used to calculate the speaking pace in words per minute, the pauses and the long pauses, while the transcript is used to count filler words and repetitions in English and Urdu. Each measure is converted to a value between 0 and 1, and the values are combined with fixed weights. A component that cannot be measured, for example the pace of a very short answer, is left out and the remaining weights are rescaled, so the score stays fair.
+
+\subsection{Text-to-Speech Module}
+The implementation of the Text-to-Speech Module is presented in Code~\ref{code:tts}. This module reads questions aloud with an ElevenLabs voice when the browser has no voice for the interview language, such as Urdu.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Text-to-Speech Module}, label={code:tts}]
+async def speech(self, text: str, language: Language) -> bytes:
+    """MP3 audio for `text`, from the cache when it was made before."""
+    text = text.strip()
+    if not text:
+        raise TTSError("There is nothing to read aloud.")
+    storage = get_storage()
+    key = self.cache_key(text, language)
+    if await storage.exists(key):
+        return await storage.open(key)
+    try:
+        audio = await self._synthesize(text, language, self.voice_id)
+    except PaidPlanRequired:
+        if not self._fallback:
+            raise
+        self.voice_id, self._fallback = self._fallback, None
+        return await self.speech(text, language)  # retry, fallback voice
+    await storage.save(key, audio, CONTENT_TYPE)
+    return audio
+\end{lstlisting}
+
+It illustrates how spoken questions are produced and reused. Each question is synthesised only once: the audio is saved in storage under a key derived from the text, the language and the voice, and later requests are served from this cache. If the configured voice requires a paid plan, the module switches to a premade fallback voice and tries again. When no voice is available at all, the interface shows the question as text with a short notice, so the interview can always continue.
+
+\subsection{Interview History and Storage Module}
+The implementation of the Interview History and Storage Module is shown in Code~\ref{code:history}. This module lists a candidate's interviews and deletes an interview together with its recordings.
+
+\Needspace{7\baselineskip}
+\begin{lstlisting}[caption={Implementation of Interview History and Storage Module}, label={code:history}]
+@router.get("", response_model=list[InterviewSummaryOut])
+async def list_interviews(user: CurrentUser) -> list[InterviewSummaryOut]:
+    cursor = (get_db().interviews.find({"user_id": user["_id"]})
+              .sort("created_at", -1).limit(100))
+    return [InterviewSummaryOut.from_doc(d) for d in await cursor.to_list(100)]
+
+@router.delete("/{interview_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_interview(interview_id: str, user: CurrentUser) -> Response:
+    """Delete an interview with all its recordings."""
+    doc = await _owned(user, interview_id)
+    await speech.delete_interview_takes(doc["_id"])
+    await get_db().interviews.delete_one(
+        {"_id": doc["_id"], "user_id": user["_id"]})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+class LocalStorage:
+    def _path(self, key: str) -> Path:
+        path = (self.root / key).resolve()
+        if not path.is_relative_to(self.root):  # no path traversal
+            raise StorageError("invalid storage key")
+        return path
+\end{lstlisting}
+
+It demonstrates how interviews are listed and removed. The history returns the candidate's interviews, newest first, and every query is filtered by the signed-in user, so one candidate can never see or delete another candidate's data. Deleting an interview also removes its recorded answers from storage. Files are stored through a storage interface with two implementations, local disk and Amazon S3, selected by configuration. The local implementation resolves every path and refuses any key that would point outside its folder.
+
+\section{Summary}
+This chapter presented the implementation of SmartHire and described its main modules, built with React on the client and FastAPI with MongoDB on the server. The implementation integrated authentication, resume analysis, LLM-based interviews with adaptive difficulty, speech recognition and speech analysis to deliver personalised mock interviews.

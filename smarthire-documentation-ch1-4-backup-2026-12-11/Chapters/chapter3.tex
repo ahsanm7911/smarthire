@@ -1,0 +1,436 @@
+\chapter{Chapter 03: Requirements Specification}
+
+\section{Context}
+This chapter outlines the complete set of requirements for SmartHire, including functional and non-functional needs. It describes what the system is to accomplish, how it is to function and the constraints under which it is to operate. The chapter also presents the use case model and detailed use case descriptions that illustrate the interactions between users and the system, providing a clear understanding for the design and development.
+
+\section{Functional Requirements}
+Functional requirements define the specific functions and services that SmartHire must provide to satisfy the needs of its users. They describe how the system should behave under different conditions and how it should process user requests. These requirements establish the expected functionality of the system and serve as a foundation for system design, implementation, testing and validation. Each requirement is assigned a priority: \emph{High} (essential for the core interview experience), \emph{Medium} (important, but the system is usable without it) or \emph{Low} (desirable).\\
+The functional requirements of the proposed system focus on the following major areas:
+
+\begin{itemize}
+    \item User authentication, profile and resume management.
+    \item Resume analysis and candidate profile extraction.
+    \item Personalised, adaptive AI interview questions.
+    \item Voice interaction with speech to text and speech quality metrics.
+    \item Facial expression analysis, confidence scoring and feedback reports.
+    \item Administration of users, the question bank and platform analytics.
+\end{itemize}
+
+Let us now explore the functional requirements of our system.
+
+\FR{fr01}{FR-01}{User Registration}
+{Table~\ref{tab:fr01} presents the requirements for registering a new candidate. A personal account is needed so that resumes, interviews and reports are stored privately for each candidate. Registration also establishes the identity of the user and the role used for access control. This functionality is the entry point to the platform.}
+{Register a candidate with full name, unique e-mail and a password of 8--128 characters, stored as a bcrypt hash.}
+{High}
+{Keep each candidate's data private.}
+{Valid data creates an account; duplicate e-mails and weak passwords are rejected.}
+
+\FR{fr02}{FR-02}{User Login and Logout}
+{Table~\ref{tab:fr02} outlines the requirements for user authentication. Secure sessions protect personal data such as resumes and voice recordings, while keeping the user signed in during a long interview. Proper session termination prevents misuse of the account on shared devices. This requirement applies to both candidates and administrators.}
+{Log users in by e-mail and password with a 15-minute access token and a rotating refresh token.}
+{High}
+{Protect accounts from unauthorised access.}
+{Valid credentials log in; after logout the session is unusable.}
+
+\FR{fr03}{FR-03}{Profile Management}
+{Table~\ref{tab:fr03} describes the functionality for managing the candidate's profile. The profile stores personal details and preferences that personalise interviews when no resume is available. It also sets the default interview language. Keeping this information current improves the relevance of the practice sessions.}
+{Update name, phone, field of interest, experience level and interview language.}
+{Medium}
+{Personalise interviews and set the default language.}
+{Changes are saved and invalid values are rejected.}
+
+\FR{fr04}{FR-04}{Change Password}
+{Table~\ref{tab:fr04} outlines the password change functionality. Allowing users to update their credentials strengthens account security and gives them control over their personal information. Signing the user out of all devices after a change prevents a compromised password from being reused. This requirement enhances the overall security of the system.}
+{Change the password after confirming the current one and sign out all devices.}
+{Medium}
+{Secure an account whose password is compromised.}
+{The old password stops working and other sessions are revoked.}
+
+\FR{fr05}{FR-05}{Resume Upload and Management}
+{Table~\ref{tab:fr05} presents the requirements for uploading and managing resumes. The resume is the main input used to personalise interview questions, so candidates must be able to upload and maintain it easily. Files are validated by their content and stored under random keys to keep them safe. The newest upload becomes the active resume used for interviews.}
+{Upload a PDF or DOCX resume of up to 5 MB, and list, download or delete resumes.}
+{High}
+{Provide the main input for personalised questions.}
+{Invalid files are rejected; a valid file becomes the active resume.}
+
+\FR{fr06}{FR-06}{Automatic Resume Parsing}
+{Table~\ref{tab:fr06} describes the automatic analysis of an uploaded resume. Converting the document into structured data allows the question generator to refer to the candidate's real skills, projects and experience. The parser also infers the technical domains of the candidate. This capability forms the basis of personalised interviews.}
+{Extract contact details, skills, education, experience, projects and domains from the resume.}
+{High}
+{Let questions refer to the candidate's own skills.}
+{Macro F1 is at least 90\% on 50 test resumes, parsed in under 5 s.}
+
+\FR{fr07}{FR-07}{Review and Edit Extracted Profile}
+{Table~\ref{tab:fr07} presents the requirements for reviewing the extracted profile. Automatic extraction is never perfect, so candidates must be able to correct the results. Letting candidates edit their profile improves the relevance of the questions and their trust in the system. The original parse is kept so that it can be restored.}
+{Show the extracted profile and allow fields and skills to be edited or re-analysed.}
+{Medium}
+{Correct extraction errors to improve relevance.}
+{Edits are saved and used in the next interview.}
+
+\FR{fr08}{FR-08}{Interview Configuration}
+{Table~\ref{tab:fr08} describes the configuration of a new interview. Candidates prepare for different kinds of interviews and need control over their length, language and difficulty. Consent to facial analysis is also requested at this stage. This functionality allows each practice session to match the candidate's goals.}
+{Choose interview type, 3--15 questions, language, difficulty mode and facial analysis consent.}
+{High}
+{Tailor each practice session to the candidate.}
+{Each option is reflected in the generated interview.}
+
+\FR{fr09}{FR-09}{Personalised Question Plan}
+{Table~\ref{tab:fr09} presents the requirements for generating personalised questions. The interview is planned as a set of question slots, and the LLM writes one question per slot based on the candidate's skills, projects and experience. Urdu questions are written in Urdu script with technical terms kept in English. This capability makes the practice realistic and relevant.}
+{Plan question slots across the candidate's domains and have the LLM write one question per slot.}
+{High}
+{Probe what the candidate claims in the resume.}
+{90\% of LLM replies are valid; 70\% of technical questions cite the resume.}
+
+\FR{fr10}{FR-10}{Adaptive Difficulty and Follow-up Questions}
+{Table~\ref{tab:fr10} outlines the adaptive behaviour of the interview. Adapting the difficulty to the candidate keeps the interview challenging but fair. Follow-up questions imitate a real interviewer who probes a vague answer. The rules are enforced in code so that the interview remains predictable.}
+{Rate each answer from 1 to 5, adjust the difficulty level and ask up to three follow-ups.}
+{High}
+{Keep the interview challenging but fair.}
+{Difficulty and follow-ups change exactly as specified in unit tests.}
+
+\FR{fr11}{FR-11}{Fallback Question Bank}
+{Table~\ref{tab:fr11} describes the fallback question bank. External AI services can be slow, rate limited or unavailable, but a practice session must still complete. A curated bilingual bank of questions guarantees that an interview never stalls. Questions generated by the LLM are also added to the bank over time.}
+{Use a curated English and Urdu question bank when the LLM fails or returns invalid output.}
+{High}
+{Ensure that an interview can always be completed.}
+{With the LLM disabled, an interview completes from the bank.}
+
+\FR{fr12}{FR-12}{Conduct and Manage Interview Sessions}
+{Table~\ref{tab:fr12} presents the basic operations of an interview session. Candidates answer one question at a time and can see their progress. Unfinished interviews can be resumed and old interviews deleted together with their recordings. These operations make the interview flow simple and reliable.}
+{Show one question at a time and allow typing, skipping, ending early, resuming and deleting.}
+{High}
+{Provide the basic operations of an interview.}
+{Answers are saved in order and interrupted sessions can continue.}
+
+\FR{fr13}{FR-13}{Spoken Questions}
+{Table~\ref{tab:fr13} outlines the requirements for reading questions aloud. Hearing the question simulates a real interviewer and practises listening comprehension. A browser voice is used where available and a server voice otherwise. Generated speech is cached so that replays are free.}
+{Read each question aloud with a browser voice or the ElevenLabs voice, with replay.}
+{Medium}
+{Simulate a real interviewer speaking the question.}
+{Questions are audible in both English and Urdu.}
+
+\FR{fr14}{FR-14}{Spoken Answers with Speech to Text}
+{Table~\ref{tab:fr14} presents the requirements for answering by voice. Spoken answers are the natural mode of an interview and are needed for fluency analysis. Recordings are transcribed locally with Whisper, and the candidate can review and correct the transcript before submitting it. Typing remains available at all times.}
+{Record answers of up to 3 minutes, transcribe them with Whisper and allow correction.}
+{High}
+{Support natural spoken answers.}
+{English WER is at most 10\% and transcription is faster than real time.}
+
+\FR{fr15}{FR-15}{Speech Quality Metrics}
+{Table~\ref{tab:fr15} describes the analysis of each spoken answer. Delivery metrics show the candidate how an answer sounded, not only what was said. These metrics are the communication input to confidence scoring and feedback. Rules are designed so that legitimate words are not counted as fillers.}
+{Compute fillers, pace, pauses, vocabulary richness, clarity and a fluency score per answer.}
+{High}
+{Provide the communication input for scoring.}
+{Metrics are stored with every voice answer.}
+
+\FR{fr16}{FR-16}{Device Check}
+{Table~\ref{tab:fr16} outlines the device check performed before an interview. Problems with the speaker, microphone or camera should be found before the interview, not during it. Each test gives clear feedback to the candidate. This improves the experience for first-time users.}
+{Test the speaker, the microphone with a 5-second recording, and the camera.}
+{Low}
+{Detect device problems before the interview.}
+{Each test shows success or a specific error.}
+
+\FR{fr17}{FR-17}{Facial Analysis Consent and Calibration}
+{Table~\ref{tab:fr17} presents the consent and calibration step of facial analysis. Webcam analysis involves personal data and must be voluntary and transparent. Calibrating the candidate's ``looking at the camera'' pose makes eye contact detection reliable across different camera positions. The camera can be switched off at any time.}
+{Make facial analysis opt-in, calibrate the camera pose and allow the camera to be turned off.}
+{High}
+{Respect privacy and make eye contact detection reliable.}
+{No webcam access occurs without consent.}
+
+\FR{fr18}{FR-18}{Real-Time Facial Metrics and Nudges}
+{Table~\ref{tab:fr18} describes the real-time facial analysis performed in the browser. Immediate cues help the candidate correct habits such as looking away from the camera. The tracker measures several behavioural signals on every frame. Nudges are rate limited so that they do not distract the candidate.}
+{Track face presence, eye contact, head pose, blinks and tension in the browser, with nudges.}
+{Medium}
+{Help candidates correct non-verbal habits.}
+{Tracking runs at 15 fps or more on a typical laptop.}
+
+\FR{fr19}{FR-19}{Emotion Recognition and Stress Estimate}
+{Table~\ref{tab:fr19} presents the requirements for emotion recognition and stress estimation. Every two seconds the browser sends numeric metrics and a few small face crops to the server. The server classifies the crops into seven emotions and computes a stress estimate. No video or images are ever stored.}
+{Classify face crops into seven emotions with DeepFace and compute a 0--100 stress estimate.}
+{High}
+{Provide the behavioural input for scoring.}
+{Only numeric metrics are stored, never images.}
+
+\FR{fr20}{FR-20}{Composite Confidence Scoring}
+{Table~\ref{tab:fr20} outlines the confidence scoring engine. A single, explainable score lets candidates measure their progress between sessions. The engine combines speech metrics, facial metrics and answer assessments with a documented weighted formula. Weights are renormalised when a modality was not used.}
+{Combine all metrics into communication, technical, behavioural and overall scores (0--100).}
+{High}
+{Give a clear, explainable measure of performance.}
+{Scores are reproducible from the stored metrics.}
+
+\FR{fr21}{FR-21}{Personalised Feedback Report}
+{Table~\ref{tab:fr21} presents the requirements for the feedback report. Actionable feedback is the main value a candidate takes away from a session. The report explains the scores and suggests how to improve. It is written in the interview language and can be exported as a PDF.}
+{Generate a report with scores, strengths, weaknesses and an improvement plan, exportable as PDF.}
+{High}
+{Give the candidate specific, actionable feedback.}
+{The report is ready within 30 seconds of the interview.}
+
+\FR{fr22}{FR-22}{Progress History}
+{Table~\ref{tab:fr22} describes the progress history of a candidate. Seeing improvement over time motivates continued practice. The history lists completed sessions with their scores. A chart shows how the scores have changed between sessions.}
+{Show past sessions with their scores and a chart of score progression.}
+{Medium}
+{Motivate continued practice by showing improvement.}
+{All completed sessions appear in order with their scores.}
+
+\FR{fr23}{FR-23}{User Management}
+{Table~\ref{tab:fr23} outlines the user management functionality of the admin panel. Administrators need to handle misuse and support requests. They can search users, view their activity and change their status or role. Admin functions are accessible only to the admin role.}
+{List and search users, view activity, deactivate or reactivate accounts and change roles.}
+{Medium}
+{Handle misuse and support requests.}
+{Non-admins receive HTTP 403 and deactivated users cannot log in.}
+
+\FR{fr24}{FR-24}{Question Bank Management}
+{Table~\ref{tab:fr24} presents the requirements for managing the question bank. The fallback bank must be curated to keep questions appropriate and of high quality. Administrators can maintain questions in both English and Urdu. Changes take effect in the next interview that uses the bank.}
+{Add, edit, disable and delete English and Urdu bank questions, with filters.}
+{Medium}
+{Keep the fallback questions of high quality.}
+{Changes take effect in the next interview.}
+
+\FR{fr25}{FR-25}{Platform Analytics}
+{Table~\ref{tab:fr25} describes the analytics dashboard of the admin panel. Analytics help the administrator monitor adoption, cost and reliability of the platform. The dashboard summarises users, interviews, scores and LLM usage. This information supports decisions about the operation of the system.}
+{Show users, interviews per day, completion rate, average scores and LLM usage.}
+{Low}
+{Monitor adoption, cost and reliability.}
+{Dashboard figures match the database counts.}
+
+\section{Use Case Model}
+The Use Case Model illustrates the interactions between the actors, namely the Candidate and the Administrator, together with the external LLM and TTS services, and SmartHire. It provides a visual representation of the system functionalities and highlights how each actor achieves specific goals through the system. The Candidate registers, manages the profile and resume, takes interviews and views feedback, while the Administrator manages users and the question bank. Figure~\ref{fig:usecase} presents the use case diagram of the proposed system and its major interactions.
+
+\begin{figure}[H]
+    \centering
+    \framedfig{0.92\textwidth}{%
+    \begin{tikzpicture}[>=Stealth]
+        \draw[rounded corners=4pt] (-2.4,0.95) rectangle (6.8,-13.25);
+        \node[font=\small\bfseries] at (2.2,0.6) {SmartHire System};
+        % main column
+        \node[usecase] (mqb) at (0,-0.1)   {Manage Question Bank};
+        \node[usecase] (mu)  at (0,-1.15)  {Manage Users};
+        \node[usecase] (si)  at (0,-2.2)   {Sign In};
+        \node[usecase] (so)  at (0,-3.25)  {Sign Out};
+        \node[usecase] (cp)  at (0,-4.3)   {Change Password};
+        \node[usecase] (reg) at (0,-5.35)  {Register};
+        \node[usecase] (mp)  at (0,-6.4)   {Manage Profile};
+        \node[usecase] (ur)  at (0,-7.45)  {Upload Resume};
+        \node[usecase] (rra) at (0,-8.5)   {Review Resume Analysis};
+        \node[usecase] (ci)  at (0,-9.55)  {Configure Interview};
+        \node[usecase] (ti)  at (0,-10.6)  {Take Interview};
+        \node[usecase] (vfr) at (0,-11.65) {View Feedback Report};
+        \node[usecase] (vih) at (0,-12.7)  {View Interview History};
+        % extensions
+        \node[usecase] (av)  at (4.8,-8.6)  {Answer by Voice};
+        \node[usecase] (fea) at (4.8,-12.6) {Facial Expression\\Analysis};
+        % actors
+        \actor{cand}{(-5.4,-7.6)}{Candidate}
+        \actor{adm}{(9.0,-2.2)}{Administrator}
+        \actor{tts}{(9.0,-8.9)}{TTS Service\\(ElevenLabs)}
+        \actor{llm}{(9.0,-11.5)}{LLM Service\\(kie.ai)}
+        % associations
+        \foreach \u in {si,so,cp,reg,mp,ur,rra,ci,ti,vfr,vih} { \draw (cand) -- (\u.west); }
+        \foreach \u in {mqb,mu,si,so,cp} { \draw (adm) -- (\u.east); }
+        \draw (tts) -- (ti.east);
+        \draw (llm) -- (ti.east);
+        \draw (llm) -- (vfr.east);
+        % extend / include
+        \draw[dashed, ->] (av.south west) -- node[font=\scriptsize, above, sloped] {$\ll$extend$\gg$} (ti.north east);
+        \draw[dashed, ->] (fea.north west) -- node[font=\scriptsize, below, sloped] {$\ll$extend$\gg$} (ti.south east);
+        \draw[dashed, ->] (ur.south east) to[bend left=30] node[font=\scriptsize, right] {$\ll$include$\gg$} (rra.north east);
+    \end{tikzpicture}}
+    \caption{Use Case Diagram of SmartHire}
+    \label{fig:usecase}
+\end{figure}
+
+\section{Use Cases Description}
+The use case descriptions provide a detailed explanation of how each actor interacts with the system to achieve specific objectives. They describe the sequence of activities performed during each use case, including the conditions that must be satisfied before the interaction begins and the outcomes expected after its successful completion. These descriptions help in clearly defining the functional behaviour of the system and ensure that all requirements are properly understood and implemented.
+
+\UC{uc01}{UC-01}{Register}
+{Table~\ref{tab:uc01} presents the use case for Register. This functionality allows a new candidate to create an account on SmartHire using a full name, e-mail address and password. The system validates the input, applies the password policy and stores the password only as a secure hash. After successful registration the candidate is logged in and can start using the platform.}
+{Candidate}
+{\textbf{Candidate:} Wants to create an account quickly.\newline \textbf{System:} Must store unique accounts with securely hashed passwords.}
+{The visitor is not logged in.}
+{A candidate account exists and the candidate is logged in.}
+{The candidate's dashboard is displayed.}
+{1. Candidate opens the registration page.\newline 2. Candidate enters full name, e-mail and password.\newline 3. System validates the input and password policy.\newline 4. System creates the account and logs the candidate in.}
+{3a. Invalid input or weak password entered.\newline 3b. System highlights the field with a message.\newline 4a. E-mail is already registered; system shows an error.}
+{Passwords must be hashed with bcrypt and never stored in plain text.}
+
+\UC{uc02}{UC-02}{Sign In}
+{Table~\ref{tab:uc02} presents the use case for Sign In. This functionality allows registered candidates and administrators to securely access SmartHire using their e-mail address and password. The system verifies the credentials, issues an access token and a refresh token, and opens the dashboard or the admin panel depending on the role. Secure authentication protects personal data and prevents unauthorised access.}
+{Candidate, Administrator}
+{\textbf{User:} Wants secure access to the account.\newline \textbf{System:} Must verify credentials and protect personal data.}
+{A valid user account exists.}
+{An authenticated session is created.}
+{The dashboard or admin panel is displayed according to the role.}
+{1. User opens the login page.\newline 2. User enters e-mail and password.\newline 3. System validates the credentials.\newline 4. System issues tokens and displays the dashboard.}
+{3a. Invalid credentials entered.\newline 3b. System displays a generic error message.\newline 3c. Too many attempts; system responds ``Too many requests''.}
+{Authentication must be secure, rate limited and responsive.}
+
+\UC{uc03}{UC-03}{Sign Out}
+{Table~\ref{tab:uc03} presents the use case for Sign Out. This functionality allows candidates and administrators to securely end their session after using the system. The system revokes the refresh token, clears the access token from memory and redirects the user to the login page. Proper logout protects personal information on shared or unattended devices.}
+{Candidate, Administrator}
+{\textbf{User:} Wants to securely end the current session.\newline \textbf{System:} Must revoke the session and protect user data.}
+{The user is logged into the system.}
+{The user session is terminated successfully.}
+{The user is redirected to the login page.}
+{1. User opens the account menu.\newline 2. User selects Log out.\newline 3. System revokes the refresh token.\newline 4. Login page is displayed.}
+{3a. Network is unavailable.\newline 3b. System clears the local session and the token expires automatically.}
+{Session termination must be secure and immediate.}
+
+\UC{uc04}{UC-04}{Change Password}
+{Table~\ref{tab:uc04} presents the use case for Change Password. This functionality allows candidates and administrators to update their account password whenever necessary. The system verifies the current password, validates the new one against the password policy and signs the user out of all other devices. Regular password updates improve account security and give users greater control over their accounts.}
+{Candidate, Administrator}
+{\textbf{User:} Wants to update account credentials securely.\newline \textbf{System:} Must validate and store the new password safely.}
+{The user is logged into the system.}
+{The password is updated successfully.}
+{The user can log in using the new password.}
+{1. User opens the Profile \& settings page.\newline 2. User enters the current password.\newline 3. User enters the new password.\newline 4. System validates the information.\newline 5. Password is updated and other sessions are revoked.}
+{4a. Current password is incorrect.\newline 4b. New password does not meet the policy; system displays an error.}
+{Passwords must follow the password policy and be stored as bcrypt hashes.}
+
+\UC{uc05}{UC-05}{Manage Profile}
+{Table~\ref{tab:uc05} presents the use case for Manage Profile. This functionality allows candidates to view and update their personal details and interview preferences. The profile includes the phone number, field of interest, experience level and preferred interview language. Keeping the profile up to date helps SmartHire personalise interviews, especially when no resume is available.}
+{Candidate}
+{\textbf{Candidate:} Wants to keep personal details and preferences current.\newline \textbf{System:} Must validate and store profile data accurately.}
+{The candidate is logged into the system.}
+{The profile is updated.}
+{Updated details are saved and used in the next interview.}
+{1. Candidate opens the Profile \& settings page.\newline 2. Candidate edits the profile fields.\newline 3. System validates the information.\newline 4. Updated profile is saved.}
+{3a. Invalid value entered, for example letters in the phone number.\newline 3b. System displays a validation message.}
+{Changes must be reflected immediately.}
+
+\UC{uc06}{UC-06}{Upload Resume}
+{Table~\ref{tab:uc06} presents the use case for Upload Resume. This functionality allows candidates to upload a resume in PDF or DOCX format so that interviews can be personalised. The system validates the file type, content and size, stores the file under a random key and marks it as the active resume. The resume is then parsed automatically into a structured candidate profile.}
+{Candidate}
+{\textbf{Candidate:} Wants interviews based on the actual resume.\newline \textbf{System:} Must accept only valid files and store them securely.}
+{The candidate is logged into the system.}
+{The resume is stored and marked as active.}
+{The resume is analysed and its candidate profile is available.}
+{1. Candidate opens the Resume page.\newline 2. Candidate selects or drags a PDF or DOCX file.\newline 3. System validates the file.\newline 4. System stores and parses the resume.\newline 5. Status \emph{Analysed} is displayed.}
+{3a. Unsupported or oversized file; system rejects it with the reason.\newline 4a. Document cannot be parsed; status \emph{Failed} is shown and the file is kept.}
+{Files must be at most 5 MB and verified by their content.}
+
+\UC{uc07}{UC-07}{Review Resume Analysis}
+{Table~\ref{tab:uc07} presents the use case for Review Resume Analysis. This functionality allows candidates to view the profile extracted from their resume and to correct any mistakes. The candidate can edit contact fields and the summary, and add or remove skills. The corrected profile is then used to generate more relevant interview questions.}
+{Candidate}
+{\textbf{Candidate:} Wants an accurate profile for personalised questions.\newline \textbf{System:} Must store the edited profile and keep the original parse.}
+{A resume has been uploaded and analysed.}
+{The candidate profile is up to date.}
+{The edited profile is used in the next interview.}
+{1. Candidate selects View analysis.\newline 2. System displays the extracted profile.\newline 3. Candidate corrects fields or edits skills.\newline 4. System saves the edited profile.}
+{3a. Candidate selects Re-analyse.\newline 3b. System parses the file again and discards edits after confirmation.}
+{The original parsed profile must be preserved.}
+
+\UC{uc08}{UC-08}{Configure Interview}
+{Table~\ref{tab:uc08} presents the use case for Configure Interview. This functionality allows candidates to set up a new interview by choosing its type, number of questions, language and difficulty. The candidate can also opt in to facial analysis and test the speaker, microphone and camera.}
+{Candidate}
+{\textbf{Candidate:} Wants an interview that matches the practice goal.\newline \textbf{System:} Must validate the configuration and plan the interview.}
+{The candidate is logged into the system.}
+{An active interview session is created.}
+{The interview room is displayed with the first question.}
+{1. Candidate selects New interview.\newline 2. Candidate chooses type, difficulty, number of questions and language.\newline 3. Candidate optionally enables facial analysis and checks devices.\newline 4. Candidate selects Start interview.\newline 5. System plans the interview.}
+{1a. An unfinished interview exists; system offers to continue it.\newline 3a. A device test fails; candidate types answers instead.}
+{Only one active interview per candidate is allowed.}
+
+\UC{uc09}{UC-09}{Take Interview}
+{Table~\ref{tab:uc09} presents the use case for Take Interview. This functionality allows candidates to answer personalised interview questions one at a time. After each answer, the LLM rates its quality and the system adapts the difficulty and decides whether to ask a follow-up question. Questions are read aloud, and the question bank is used whenever the LLM is unavailable.}
+{Candidate}
+{\textbf{Candidate:} Wants a realistic, adaptive interview.\newline \textbf{LLM Service:} Generates and assesses questions.\newline \textbf{System:} Must store every answer and never stall.}
+{An interview has been configured.}
+{All questions and answers are stored with their assessments.}
+{The interview is marked as completed.}
+{1. System displays the current question and reads it aloud.\newline 2. Candidate answers by typing or by voice.\newline 3. LLM rates the answer and proposes the next question.\newline 4. System adapts the difficulty and shows the next question.\newline 5. After the last question, the interview is completed.}
+{1a. The LLM fails; system uses the question bank.\newline 2a. Candidate skips the question; it is treated as a weak answer.\newline 2b. Candidate ends the interview early.}
+{Interview state must be saved after every answer.}
+
+\UC{uc10}{UC-10}{Answer by Voice}
+{Table~\ref{tab:uc10} presents the use case for Answer by Voice. This functionality allows candidates to answer interview questions by speaking instead of typing. The recording is transcribed locally with Whisper, and the candidate can review and correct the transcript before submitting it. Speech quality metrics are then computed for the answer.}
+{Candidate}
+{\textbf{Candidate:} Wants to answer naturally by speaking.\newline \textbf{System:} Must transcribe accurately and compute speech metrics.}
+{A question is displayed and microphone permission is granted.}
+{The answer, its transcript and speech metrics are stored.}
+{The next question is displayed.}
+{1. Candidate selects Start answering and speaks.\newline 2. Candidate stops the recording.\newline 3. System uploads and transcribes the recording.\newline 4. Candidate reviews the transcript and submits.\newline 5. System stores the answer with its speech metrics.}
+{3a. Silence or an invalid recording is detected.\newline 3b. System asks the candidate to record again (at most 3 takes).}
+{Recordings are limited to 3 minutes and are playable only by their owner.}
+
+\UC{uc11}{UC-11}{Facial Expression Analysis}
+{Table~\ref{tab:uc11} presents the use case for Facial Expression Analysis. This functionality analyses the candidate's eye contact, facial expressions and visible stress during an interview, with the candidate's consent. Face tracking runs in the browser, and small face crops are classified into seven emotions on the server. Only numeric metrics are stored; no video or images are kept.}
+{Candidate}
+{\textbf{Candidate:} Wants feedback on non-verbal behaviour.\newline \textbf{System:} Must respect consent and store no images.}
+{The candidate consented to facial analysis and a camera is available.}
+{Facial metrics are stored for each answer.}
+{Eye contact, expressions and a stress estimate are shown after the interview.}
+{1. Browser tracks the face and shows a self view.\newline 2. Every 2 seconds the browser sends metrics and face crops.\newline 3. Server classifies the crops and stores only numbers.\newline 4. System shows nudges when eye contact stays low.}
+{1a. No face detected; system shows a ``We can't see your face'' nudge.\newline 1b. Candidate turns the camera off; the interview continues.}
+{Face tracking must run at 15 fps or more on a typical laptop.}
+
+\UC{uc12}{UC-12}{View Feedback Report}
+{Table~\ref{tab:uc12} presents the use case for View Feedback Report. This functionality allows candidates to see how they performed in a completed interview. The system computes the confidence scores and uses the LLM to write strengths, weaknesses and an improvement plan. The report can be viewed on the web or downloaded as a PDF.}
+{Candidate}
+{\textbf{Candidate:} Wants clear, actionable feedback.\newline \textbf{System:} Must compute scores and generate the report quickly.}
+{The interview is completed.}
+{The report is stored with the interview.}
+{The candidate views the report with scores and feedback.}
+{1. Candidate opens a completed interview.\newline 2. System computes or loads the confidence scores.\newline 3. System generates the feedback with the LLM.\newline 4. System displays the report with charts.\newline 5. Candidate optionally downloads the PDF.}
+{3a. The LLM is unavailable.\newline 3b. System generates the report from rule-based templates.}
+{The report must be available within 30 seconds of the end of the interview.}
+
+\UC{uc13}{UC-13}{View Interview History}
+{Table~\ref{tab:uc13} presents the use case for View Interview History. This functionality allows candidates to see all their past and unfinished interviews together with their scores. From the history, the candidate can continue an unfinished interview, open a completed one or delete an interview. A chart shows how the candidate's scores have changed over time.}
+{Candidate}
+{\textbf{Candidate:} Wants to track progress and manage past interviews.\newline \textbf{System:} Must list interviews and delete data completely when asked.}
+{The candidate is logged into the system.}
+{The list of interviews is displayed.}
+{The candidate can continue, view or delete an interview.}
+{1. Candidate opens the Interviews page.\newline 2. System lists interviews with status and scores.\newline 3. Candidate selects an interview.\newline 4. System opens it or continues it.}
+{3a. Candidate deletes an interview.\newline 3b. System asks for confirmation and deletes its answers and recordings.}
+{Deleting an interview must remove all of its dependent data.}
+
+\UC{uc14}{UC-14}{Manage Users}
+{Table~\ref{tab:uc14} presents the use case for Manage Users. This functionality allows the administrator to list and search users, view their activity and deactivate, reactivate or change the role of an account. It helps the administrator handle misuse and support requests. Admin functions are accessible only to users with the admin role.}
+{Administrator}
+{\textbf{Administrator:} Wants to manage user accounts.\newline \textbf{System:} Must restrict admin functions to the admin role.}
+{The administrator is logged in with the admin role.}
+{The user's status or role is updated.}
+{Changes are saved and applied immediately.}
+{1. Administrator opens the Users page.\newline 2. System lists users with search and filters.\newline 3. Administrator selects a user.\newline 4. Administrator changes the status or role.\newline 5. System saves the change.}
+{1a. A non-admin user requests the page.\newline 1b. System denies access (HTTP 403).}
+{Deactivated users must not be able to log in.}
+
+\UC{uc15}{UC-15}{Manage Question Bank}
+{Table~\ref{tab:uc15} presents the use case for Manage Question Bank. This functionality allows the administrator to maintain the curated English and Urdu questions used when the LLM is unavailable. Questions can be filtered by category, domain, difficulty and language, and can be added, edited, disabled or deleted. A well-maintained bank keeps fallback interviews appropriate and of high quality.}
+{Administrator}
+{\textbf{Administrator:} Wants a high-quality fallback question bank.\newline \textbf{System:} Must store unique, valid questions.}
+{The administrator is logged in with the admin role.}
+{The question bank is updated.}
+{Changes take effect in the next interview that uses the bank.}
+{1. Administrator opens the Question Bank page.\newline 2. System lists questions with filters.\newline 3. Administrator adds, edits, disables or deletes a question.\newline 4. System validates and saves the change.}
+{4a. A duplicate question is entered.\newline 4b. System rejects it and shows the existing entry.}
+{Questions must be available in both English and Urdu.}
+
+\clearpage
+\section{Non-Functional Requirements}
+Non-functional requirements define the quality attributes and operational constraints of SmartHire. These requirements ensure that the system remains secure, reliable, efficient and user-friendly. Table~\ref{tab:nfr} presents the major non-functional requirements of the proposed system.
+
+\begin{table}[H]
+    \centering
+    \caption{Combined Non-Functional Requirements}
+    \label{tab:nfr}
+    \begin{tabular}{|p{1.6cm}|p{3cm}|p{9.95cm}|}
+        \hline
+        \textbf{ID} & \textbf{Title} & \textbf{Requirement Summary} \\ \hline
+        NFR1 & Usability & A new user shall start an interview within 5 minutes. \\ \hline
+        NFR2 & Availability & The system shall be available at least 95\% of the time. \\ \hline
+        NFR3 & Accuracy & Parsing F1 of at least 90\%; English WER of at most 10\%. \\ \hline
+        NFR4 & Performance & API responses in 500 ms; reports ready in 30 seconds. \\ \hline
+        NFR5 & Real-Time & Face tracking shall run at 15 fps or more on a laptop. \\ \hline
+        NFR6 & Security & bcrypt passwords, short-lived tokens and role-based access. \\ \hline
+        NFR7 & Privacy & Facial analysis is opt-in; no video or images are stored. \\ \hline
+        NFR8 & Reliability & Fallbacks ensure that an interview never stalls. \\ \hline
+        NFR9 & Scalability & A stateless API with all state stored in MongoDB. \\ \hline
+        NFR10 & Maintainability & External services sit behind interfaces with test fakes. \\ \hline
+        NFR11 & Compatibility & Runs in Chrome, Edge and Firefox on Linux and Windows. \\ \hline
+    \end{tabular}
+\end{table}
+
+\section{Summary}
+This chapter presented the functional requirements, the use case model and the non-functional requirements of SmartHire. It explained the interactions of the Candidate and the Administrator with the system, along with the major functions performed by the system.
