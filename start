@@ -28,13 +28,13 @@ done
 info "Checking backend dependencies..."
 if command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1; then
   # NVIDIA GPU: install the CUDA libraries Whisper needs and make them visible to the backend.
-  (cd "$ROOT/backend" && uv sync --quiet --extra gpu)
+  (cd "$ROOT/backend" && uv sync --extra gpu)
   CUDA_LIBS=$(cd "$ROOT/backend" && uv run --extra gpu python -c \
     'import nvidia.cublas.lib as b, nvidia.cudnn.lib as d; print(b.__path__[0] + ":" + d.__path__[0])' 2>/dev/null || true)
   [[ -n "$CUDA_LIBS" ]] && export LD_LIBRARY_PATH="$CUDA_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   info "NVIDIA GPU detected: speech recognition will run on the GPU."
 else
-  (cd "$ROOT/backend" && uv sync --quiet)
+  (cd "$ROOT/backend" && uv sync)
 fi
 
 if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
